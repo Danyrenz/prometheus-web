@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101920">
+  <meta name="color-scheme" content="dark">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Prometheus">
+  <meta name="mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="./icons/icon-192.png">
+  <title>PROMETHEUS — Centro di comando</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./src/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#hub" aria-label="Prometheus, HUB">
+      <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span><strong>PROMETHEUS</strong><small>CONTROLLO INFRASTRUTTURE</small></span>
+    </a>
+    <div class="top-status">
+      <span class="status-dot" aria-hidden="true"></span>
+      <span id="save-status">Salvataggio locale</span>
+      <button id="activity-button" class="header-button activity-button" type="button" data-action="open-operations" aria-controls="operations" aria-expanded="false" aria-label="Apri operazioni">
+        <span class="activity-symbol" aria-hidden="true">≡</span><span id="activity-count" class="activity-count">0</span>
+      </button>
+      <button class="header-button settings-button" type="button" data-action="open-settings" aria-label="Impostazioni"><span aria-hidden="true">⚙</span></button>
+    </div>
+  </header>
+  <div class="shell">
+    <aside class="nav" aria-label="Navigazione principale" id="nav"></aside>
+    <main>
+      <section id="resources" class="resources" aria-label="Risorse"></section>
+      <div class="workspace">
+        <section id="view" class="view" aria-live="off"></section>
+        <aside id="operations" class="operations" aria-label="Lavori in corso"></aside>
+      </div>
+    </main>
+  </div>
+  <button id="operations-backdrop" class="operations-backdrop" type="button" data-action="close-operations" aria-label="Chiudi operazioni" hidden></button>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <dialog id="settings-dialog" aria-labelledby="settings-title">
+    <div class="dialog-head"><h2 id="settings-title">Impostazioni</h2><button class="header-button" type="button" data-action="close-settings" aria-label="Chiudi">×</button></div>
+    <p id="install-info" class="muted"></p>
+    <div class="settings-actions">
+      <button id="install-button" type="button" class="primary" data-action="install-app" hidden>Installa Prometheus</button>
+      <button type="button" data-action="export-save">Esporta salvataggio</button>
+      <label class="file-button" for="import-save">Importa salvataggio</label>
+      <input id="import-save" type="file" accept=".json,application/json" hidden>
+      <button type="button" class="danger" data-action="ask-reset">Nuova partita</button>
+    </div>
+    <p class="tiny muted" id="settings-version"></p>
+  </dialog>
+  <dialog id="import-dialog" aria-labelledby="import-title">
+    <h2 id="import-title">Importare il salvataggio?</h2>
+    <p>La partita corrente verrà sostituita dal backup selezionato. Esportala prima se vuoi conservarla.</p>
+    <div class="dialog-actions"><button data-action="cancel-import">Annulla</button><button class="primary" data-action="confirm-import">Importa</button></div>
+  </dialog>
+  <dialog id="reset-dialog">
+    <h2>Nuova partita?</h2>
+    <p>Il salvataggio locale corrente sarà cancellato. Questa operazione non può essere annullata.</p>
+    <div class="dialog-actions"><button data-action="close-reset">Annulla</button><button class="danger" data-action="reset">Ricomincia</button></div>
+  </dialog>
+  <noscript>Per avviare PROMETHEUS è necessario JavaScript.</noscript>
+</body>
+</html>
