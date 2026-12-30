@@ -1,5 +1,5 @@
 // Prometheus: definizioni di gioco.
-export const VERSION='0.1.2';
+export const VERSION='0.1.2+logo.1';
 export const GDD_VERSION='0.185.0';
 export const MAX_HUB=5;
 export const grams=kg=>Math.round(kg*1000);
