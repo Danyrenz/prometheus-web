@@ -47,9 +47,10 @@ function renderNav(){
  $('nav').innerHTML=navItems.map(([id,label,icon])=>'<button data-action="nav" data-page="'+id+'" class="'+(page===id?'active':'')+'" '+(page===id?'aria-current="page"':'')+' '+(['missions','pilot'].includes(id)?'disabled title="Previsto nelle prossime fasi"':'')+'><span class="nav-icon" aria-hidden="true">'+icon+'</span>'+label+'</button>').join('')+'<div class="nav-bottom"><span class="tiny muted">Build '+VERSION+' · GDD '+GDD_VERSION+'</span>'+iconButton('open-settings','Impostazioni','small')+'</div>';
 }
 function renderResources(){
- const p=E.power(state,true),items=[['Crediti',fmt(state.credits),''],['Dati scientifici',fmt(state.data),''],['Acciaio',fmt(stock('steel')/1000,3),'kg'],['Rame raffinato',fmt(stock('copper')/1000,3),'kg']];
- $('resources').innerHTML=items.map(([a,b,c])=>'<div class="resource"><div class="label">'+a+'</div><div class="value">'+b+(c?'<span class="unit">'+c+'</span>':'')+'</div></div>').join('')+
- '<div class="resource energy"><div class="label">Potenza HUB</div><div class="value '+(p.used/p.capacity>.9?'warn':'')+'">'+fmt(p.used,2)+' / '+fmt(p.capacity)+'<span class="unit">kW</span></div></div>';
+ const p=E.power(state,true),actual=E.power(state),planned=Math.abs(p.used-actual.used)>1e-8;
+ const items=[['Crediti',fmt(state.credits),'','credit'],['Dati scientifici',fmt(state.data),'','data'],['Acciaio',fmt(stock('steel')/1000,3),'kg','steel'],['Rame raffinato',fmt(stock('copper')/1000,3),'kg','copper']];
+ $('resources').innerHTML=items.map(([a,b,c,kind])=>'<div class="resource resource-'+kind+'"><div class="label">'+a+'</div><div class="value">'+b+(c?'<span class="unit">'+c+'</span>':'')+'</div></div>').join('')+
+ '<div class="resource energy"><div class="energy-info"><div class="label">Potenza HUB'+(planned?' · prevista':'')+'</div><div class="value '+(p.used/p.capacity>.9?'warn':'')+'">'+fmt(p.used,2)+' / '+fmt(p.capacity)+'<span class="unit">kW</span></div></div>'+meter(p.capacity?p.used/p.capacity*100:0,p.used/p.capacity>.9?'amber':'')+'</div>';
 }
 function currentGoal(){
  const r=id=>state.researched[id],b=id=>state.buildings[id];
@@ -80,27 +81,52 @@ function currentGoal(){
 function goalAction(g){
  if(g.link)return iconButton('nav',g.link==='hangar'?'Apri Hangar':'Apri produzione','primary','data-page="'+g.link+'"');
  const spec=g.kind==='build'?E.describeBuild(state,g.id):E.describeResearch(state,g.id);
- if(E.isPending(state,g.kind,g.id))return badge('In lavorazione','good');
+ if(E.isPending(state,g.kind,g.id))return '';
  if(spec.locked)return '<p class="tiny warn">'+esc(spec.locked)+'</p>';
  if(!E.canAfford(state,spec)&&g.kind==='build'&&state.buildings.furnace)return '<div class="form-actions">'+iconButton('production-link','Apri Altoforno','primary','data-tab="refine"')+iconButton('enqueue','Accoda','small',actionAttrs(g.kind,g.id))+'</div>';
  return iconButton('enqueue',g.kind==='build'?'Costruisci / potenzia':'Avvia ricerca','primary',actionAttrs(g.kind,g.id));
 }
+function goalDetails(g){
+ if(g.link)return '';
+ const spec=g.kind==='build'?E.describeBuild(state,g.id):E.describeResearch(state,g.id);
+ const job=state.jobs.find(j=>j.kind===g.kind&&j.id===g.id);
+ if(job){
+  if(job.status==='running')return '<div class="goal-job" data-goal-job="'+job.uid+'"><div class="goal-job-row"><span>In corso</span><strong data-goal-time>'+duration(job.endsAt-state.now)+'</strong></div><div data-goal-meter>'+meter((state.now-job.startedAt)/(job.endsAt-job.startedAt)*100)+'</div></div>';
+  return '<p class="tiny warn" data-goal-wait="'+job.uid+'">In coda · '+esc(E.jobBlock(state,job))+'</p>';
+ }
+ return spec.locked?'':costLine(spec);
+}
 function buildingCard(id,b){
  const level=state.buildings[id],spec=E.describeBuild(state,id);
- return '<article class="build-card '+(!level&&spec.locked?'locked':'')+'"><div class="card-top"><h3>'+esc(b.name)+'</h3>'+badge(level?'LIV. '+level:'Non costruita',level?'good':'')+'</div><p>'+esc(b.desc)+'</p>'+
- (spec.locked?'<p class="tiny muted">'+esc(spec.locked)+'</p>':costLine(spec))+
- '<div class="card-foot">'+buttonFor('build',id,spec,level?'Potenzia':'Costruisci')+'</div></article>';
+ const job=state.jobs.find(j=>j.kind==='build'&&j.id===id);
+ let status=job?(job.status==='running'?'In costruzione':'In coda'):level?'Operativa':spec.locked?'Da sbloccare':'Disponibile';
+ if(job&&level)status=job.status==='running'?'In potenziamento':'In coda';
+ const stateClass=job?'in-work':level?'online':spec.locked?'offline':'ready';
+ return '<article class="build-card '+stateClass+(!level&&spec.locked?' locked':'')+'"><div class="building-heading"><span class="building-signal" aria-hidden="true"></span><div class="card-top"><div><p class="building-status">'+esc(status)+'</p><h3>'+esc(b.name)+'</h3></div>'+badge(level?'LIV. '+level:'Non costruita',level?'good':'')+'</div></div><p>'+esc(b.desc)+'</p>'+
+ (job&&job.status==='running'?'<div class="structure-job" data-structure-job="'+job.uid+'"><div class="goal-job-row"><span>Tempo rimanente</span><strong data-goal-time>'+duration(job.endsAt-state.now)+'</strong></div><div data-goal-meter>'+meter((state.now-job.startedAt)/(job.endsAt-job.startedAt)*100)+'</div></div>':spec.locked?'<p class="tiny muted">'+esc(spec.locked)+'</p>':costLine(spec))+
+ (job?'':'<div class="card-foot">'+buttonFor('build',id,spec,level?'Potenzia':'Costruisci')+'</div>')+'</article>';
 }
 function renderHub(){
  const goal=currentGoal(),level=state.buildings.command;
  const accessible=[],future=[];
  for(const [id,b] of Object.entries(BUILDINGS)){const card=buildingCard(id,b);if(state.buildings[id]||!E.describeBuild(state,id).locked)accessible.push(card);else future.push(card);}
- const parts=Object.keys(state.parts).length;
- return head('Centro di comando','Gestisci lo sviluppo delle infrastrutture.')+
- '<section class="panel hero"><div class="hero-top"><div><div class="hub-level"><span>HUB</span>'+level+'</div><p class="tiny muted">Officina sperimentale · Fase 1</p></div>'+badge('Build HUB1–5','good')+'</div><div class="level-track">'+Array.from({length:MAX_HUB},(_,i)=>'<span class="'+(i<level?'done':'')+'"></span>').join('')+'</div><div class="goal"><div><span class="tiny positive">PROSSIMO OBIETTIVO</span><h3>'+esc(goal.text)+'</h3><p>'+esc(goal.desc)+'</p></div>'+goalAction(goal)+'</div></section>'+
+ const parts=Object.keys(state.parts).length,built=Object.values(state.buildings).filter(Boolean).length;
+ return head('Centro di comando','')+
+ '<section class="panel hero hub-hero"><div class="hub-scene"><img src="./assets/hub-workshop.webp" alt="" width="900" height="600" fetchpriority="high"><div class="hub-scene-overlay"><div class="scene-status"><span class="scene-dot"></span>Centro operativo</div><div class="hero-top"><div><div class="hub-level"><span>HUB</span>'+level+'</div><p class="tiny">Officina sperimentale · Fase 1</p></div></div><div class="level-track" aria-label="Progressione prima fase: HUB '+level+' su '+MAX_HUB+'">'+Array.from({length:MAX_HUB},(_,i)=>'<span class="'+(i<level?'done':'')+'"></span>').join('')+'</div></div></div>'+
+ '<div class="goal"><div class="goal-copy"><span class="tiny positive">PROSSIMO OBIETTIVO</span><h3>'+esc(goal.text)+'</h3><p>'+esc(goal.desc)+'</p>'+goalDetails(goal)+'</div>'+goalAction(goal)+'</div></section>'+
+ '<section class="panel structures-panel">'+sectionHead('Strutture','<span class="meta">'+built+' operative</span>')+'<div class="cards">'+accessible.join('')+'</div>'+(future.length?'<details id="future-structures"><summary>Strutture da sbloccare ('+future.length+')</summary><div class="cards">'+future.join('')+'</div></details>':'')+'</section>'+
  '<section class="panel">'+sectionHead('Dotazione e premi')+'<div class="reward-row"><span>Prototipo 01 · '+(state.assembled?'Assemblato':parts+'/11 componenti')+'</span>'+iconButton('nav','Hangar','small','data-page="hangar"')+'</div>'+
- Object.entries(REWARDS).map(([id,r])=>'<div class="reward-row"><span>'+esc(r.name)+'</span>'+badge(state.rewards[id]?'Ricevuto':'+'+fmt(r.credits)+' cr · +'+r.data+' dati',state.rewards[id]?'good':'')+'</div>').join('')+'</section>'+
- '<section class="panel">'+sectionHead('Strutture disponibili','<span class="meta">Livello HUB '+level+'</span>')+'<div class="cards">'+accessible.join('')+'</div>'+(future.length?'<details><summary>Strutture da sbloccare ('+future.length+')</summary><div class="cards">'+future.join('')+'</div></details>':'')+'</section>';
+ Object.entries(REWARDS).map(([id,r])=>'<div class="reward-row"><span>'+esc(r.name)+'</span>'+badge(state.rewards[id]?'Ricevuto':'+'+fmt(r.credits)+' cr · +'+r.data+' dati',state.rewards[id]?'good':'')+'</div>').join('')+'</section>';
+}
+function refreshHubTimers(){
+ for(const el of document.querySelectorAll('[data-goal-wait]')){const job=state.jobs.find(j=>j.uid===Number(el.dataset.goalWait));if(job&&job.status==='queued')el.textContent='In coda · '+E.jobBlock(state,job);}
+ for(const el of document.querySelectorAll('[data-goal-job],[data-structure-job]')){
+  const job=state.jobs.find(j=>j.uid===Number(el.dataset.goalJob||el.dataset.structureJob));
+  if(!job||job.status!=='running')continue;
+  const time=el.querySelector('[data-goal-time]'),progress=el.querySelector('[data-goal-meter] .progress');
+  if(time)time.textContent=duration(job.endsAt-state.now);
+  if(progress){const pct=Math.max(0,Math.min(100,(state.now-job.startedAt)/(job.endsAt-job.startedAt)*100));progress.setAttribute('aria-valuenow',String(Math.round(pct)));progress.firstElementChild.style.width=pct+'%';}
+ }
 }
 function renderResearch(){
  const done=Object.keys(state.researched).length;
@@ -280,10 +306,13 @@ function render(force=false){
  renderResources();renderActivity();refreshOperations();
  const sig=signature(),editing=document.activeElement?.matches('#view input, #view select');
  if(force||sig!==lastSignature&&!editing){
+  const futureOpen=!!$('future-structures')?.open;
   renderNav();
   $('view').innerHTML=({hub:renderHub,research:renderResearch,production:renderProduction,hangar:renderHangar,warehouse:renderWarehouse}[page]||renderHub)();
+  if(futureOpen&&$('future-structures'))$('future-structures').open=true;
   lastSignature=sig;
  }
+ if(page==='hub')refreshHubTimers();
  if(page==='warehouse'){
   const c=$('warehouse-capacity'),d=$('storage-detail');
   if(c)c.textContent=kg(E.storageUsed(state))+' / '+kg(E.storageLimit(state));

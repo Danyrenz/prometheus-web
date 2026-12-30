@@ -1,10 +1,10 @@
 /* PROMETHEUS offline shell. Player state remains in localStorage. */
 const CACHE_PREFIX='prometheus-shell-';
-const CACHE_VERSION=CACHE_PREFIX+'0.1.1';
+const CACHE_VERSION=CACHE_PREFIX+'0.1.2';
 const ASSETS=[
  './index.html','./style.css','./src/app.js','./src/data.js','./src/engine.js',
  './manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png',
- './icons/icon-maskable-512.png','./icons/apple-touch-icon.png'
+ './icons/icon-maskable-512.png','./icons/apple-touch-icon.png','./assets/hub-workshop.webp'
 ];
 const abs=path=>new URL(path,self.registration.scope).href;
 self.addEventListener('install',event=>{

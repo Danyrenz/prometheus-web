@@ -151,4 +151,66 @@ dialog button{min-height:44px}dialog input{font-size:16px}
 }
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
 @media(max-width:480px){.top-status .activity-symbol,.top-status .activity-count,.top-status .settings-button span{display:inline-block}}
+
+/* 0.1.2 — HUB visual refresh; live game values remain unchanged. */
+.resource .label{letter-spacing:.55px}
+.resource-credit{border-left:2px solid #61cab7}
+.resource-data{border-left:2px solid #7899c7}
+.resource-steel{border-left:2px solid #aebac6}
+.resource-copper{border-left:2px solid #c78d60}
+.resource.energy{display:flex;flex-direction:column;justify-content:center;gap:7px}
+.energy-info{display:flex;flex-direction:column;gap:3px;min-width:0}
+.resource.energy .label{margin-bottom:0}
+.resource.energy .progress{height:3px}
+.hub-hero{display:block;padding:0;overflow:hidden;background:#14222c;border-color:#34515d}
+.hub-scene{position:relative;min-height:218px;isolation:isolate;overflow:hidden;background:#14232c}
+.hub-scene>img{display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 55%;z-index:-2}
+.hub-scene:before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(6,16,23,.88),rgba(7,18,24,.34) 59%,rgba(7,18,24,.04)),linear-gradient(0deg,#101d25 0%,transparent 35%);z-index:-1}
+.hub-scene-overlay{min-height:218px;padding:20px 22px 15px;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end;gap:11px;color:#e5edf1}
+.scene-status{display:flex;align-items:center;gap:6px;align-self:flex-start;border:1px solid #4a756f80;background:#0c2022d9;border-radius:4px;padding:4px 8px;font-size:10px;color:#b1e3d8;position:absolute;top:15px;left:20px}
+.scene-dot{width:7px;height:7px;display:inline-block;background:var(--accent);border-radius:50%;box-shadow:0 0 8px #62d3c4aa}
+.hub-scene .hub-level{font-size:58px;text-shadow:0 2px 12px #061418}.hub-scene .hero-top .tiny{color:#d5e0e5;margin-top:3px}
+.hub-scene .level-track{width:min(310px,100%);height:5px}
+.hub-hero .goal{padding:16px 18px 17px;border-top:1px solid #38515a;align-items:flex-end;gap:13px}
+.goal-copy{flex:1;min-width:0}.goal-copy h3{margin:4px 0}.goal-copy .price{margin-top:9px}
+.goal-copy>.tiny.warn{display:block;margin-top:7px}
+.goal-job,.structure-job{display:grid;gap:5px;margin-top:7px}
+.goal-job-row{display:flex;justify-content:space-between;align-items:center;color:var(--muted);font-size:11px;gap:6px;font-variant-numeric:tabular-nums}
+.goal-job-row strong{color:var(--accent)}
+.structures-panel .cards .build-card{position:relative;border-radius:7px;gap:8px;overflow:hidden;padding:13px}
+.building-heading{display:flex;align-items:flex-start;gap:10px}
+.building-heading .card-top{flex:1;min-width:0;align-items:flex-start}
+.building-heading .building-status{font-size:10px;font-weight:650;color:var(--muted);margin-bottom:3px;line-height:1.2}
+.building-signal{width:10px;height:10px;border-radius:3px;flex-shrink:0;background:#41535e;margin-top:4px}
+.build-card.online .building-signal{background:var(--accent);box-shadow:0 0 10px #62d3c44d}
+.build-card.online .building-status{color:var(--accent)}
+.build-card.in-work .building-signal{background:var(--amber);box-shadow:0 0 10px #f5bc6340}
+.build-card.in-work .building-status{color:var(--amber)}
+.build-card.ready .building-signal{background:#a8bed2}
+.build-card.offline .building-signal{background:#58717f}
+.structures-panel .build-card .card-foot{justify-content:flex-end}
+@media(max-width:830px){
+  .resources{gap:5px;margin-bottom:12px}
+  .resource{min-height:43px;gap:0;padding:6px 9px;border-radius:6px}
+  .resource .label{font-size:10px;line-height:1.2;letter-spacing:.2px}
+  .resource .value{font-size:18px;line-height:1.15}
+  .resource.energy{display:flex;gap:5px;min-height:34px;padding:6px 9px}
+  .energy-info{flex-direction:row;align-items:center;justify-content:space-between;gap:7px;width:100%}
+  .resource.energy .value{font-size:14px;line-height:1.15}
+  .resource.energy .progress{width:100%;height:3px}
+  .hub-scene,.hub-scene-overlay{min-height:175px}
+  .hub-scene-overlay{padding:15px 14px 12px;gap:8px}
+  .scene-status{top:12px;left:14px}
+  .hub-scene .hub-level{font-size:45px}
+  .hub-hero .goal{padding:12px 14px 14px;gap:11px;align-items:stretch}
+  .goal-copy .price{gap:4px;margin-top:7px}
+  .hub-hero .goal .price span{padding:4px 6px}
+  .structures-panel .build-card .card-foot>button{width:100%}
+}
+@media(max-width:480px){
+  .hub-hero .goal{display:flex;flex-direction:column}
+  .hub-hero .goal button{width:100%}
+  .hub-hero .goal .form-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .hub-scene .level-track{width:66%}
+}
 @media(max-width:480px){.top-status .header-button span{display:inline-block!important}}
