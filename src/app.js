@@ -186,38 +186,49 @@ function hubSheet(built){
 // Work in progress, always visible over the base.
 function hudJobs(){
  const rows=[...state.jobs.filter(j=>j.status==='running').map(j=>['job',j.uid,E.jobName(j,state),j.endsAt]),...state.expeditions.map(x=>['trip',x.uid,'Spedizione '+MISSIONS[x.id].category.toLowerCase(),x.endsAt])].sort((a,b)=>a[3]-b[3]);
+ if(!rows.length)return '';
  return '<div class="hud-jobs">'+rows.slice(0,3).map(([kind,uid,name,end])=>'<button type="button" data-action="'+(kind==='job'?'open-operations':'expeditions-link')+'"><span>'+esc(name)+'</span><strong data-hud="'+kind+'" data-uid="'+uid+'">'+duration(end-state.now)+'</strong></button>').join('')+(rows.length>3?'<button type="button" data-action="open-operations"><span>Altri lavori: '+(rows.length-3)+'</span></button>':'')+'</div>';
 }
 function renderHub(){
- const goal=currentGoal(),level=state.buildings.command,built=Object.values(state.buildings).filter(Boolean).length;
- return '<h1 class="sr-only">Centro di comando</h1><section class="base'+(sheet?' with-sheet':'')+'"><div id="base-scroll" class="base-scroll">'+B.baseMap(baseLots(),{selected:sheet==='lot'?lotId:'',target:goal.kind==='build'?goal.id:'',level})+'</div>'+
- '<div class="hud-left"><button class="hub-plate" type="button" data-action="lot" data-id="command" aria-label="HUB '+level+', apri il Centro di comando"><span class="hub-level"><span>HUB</span>'+level+'</span><span class="level-track" aria-hidden="true">'+Array.from({length:MAX_HUB},(_,i)=>'<span class="'+(i<level?'done':'')+'"></span>').join('')+'</span></button>'+hudJobs()+'</div>'+
- '<div class="hud-right">'+[['sheet','list','Elenco strutture','≣'],['sheet','rewards','Dotazione e premi','★'],['zoom','in','Ingrandisci mappa','+'],['zoom','out','Riduci mappa','−']].map(([action,id,label,icon])=>'<button class="header-button" type="button" data-action="'+action+'" data-id="'+id+'" aria-label="'+label+'">'+icon+'</button>').join('')+'</div>'+
+ const goal=currentGoal(),level=state.buildings.command,built=Object.values(state.buildings).filter(Boolean).length,jobs=hudJobs();
+ return '<h1 class="sr-only">Centro di comando</h1><section class="base'+(sheet?' with-sheet':'')+'">'+
+ '<div class="base-toolbar"><div class="hud-left"><button class="hub-plate" type="button" data-action="lot" data-id="command" aria-label="HUB '+level+', apri il Centro di comando"><span class="hub-level"><span>HUB</span>'+level+'</span><span class="level-track" aria-hidden="true">'+Array.from({length:MAX_HUB},(_,i)=>'<span class="'+(i<level?'done':'')+'"></span>').join('')+'</span></button></div>'+
+ '<div class="hud-right">'+[['sheet','list','Elenco strutture','≣'],['sheet','rewards','Dotazione e premi','★'],['zoom','in','Ingrandisci mappa','+'],['zoom','out','Riduci mappa','−']].map(([action,id,label,icon])=>'<button class="header-button" type="button" data-action="'+action+'" data-id="'+id+'" aria-label="'+label+'">'+icon+'</button>').join('')+'</div></div>'+
+ jobs+'<div id="base-scroll" class="base-scroll">'+B.baseMap(baseLots(),{selected:sheet==='lot'?lotId:'',target:goal.kind==='build'?goal.id:'',level})+'</div>'+
  (sheet?hubSheet(built):'<div class="goal-bar"><div class="goal"><div class="goal-copy"><span class="tiny">PROSSIMO OBIETTIVO</span><h3>'+esc(goal.text)+'</h3><p>'+esc(goal.desc)+'</p>'+goalDetails(goal)+'</div>'+goalAction(goal)+'</div></div>')+'</section>';
 }
-// Map view: zoom is the drawing width relative to its own size; the centre is kept across renders.
+// Map camera: 1× always means the complete visible map, never a cropped cover view.
 const mapBox=()=>document.querySelector('#base-scroll');
-function readMap(){const el=mapBox(),svg=el?.firstElementChild;if(el&&mapView&&svg?.clientWidth)Object.assign(mapView,{x:(el.scrollLeft+el.clientWidth/2)/svg.clientWidth,y:(el.scrollTop+el.clientHeight/2)/svg.clientHeight});}
-function zoomLimits(el){const fit=Math.max(el.clientWidth/B.MAP.width,el.clientHeight/B.MAP.height);return {fit,max:Math.max(1.6,fit*2)};}
+function readMap(){
+ const el=mapBox(),svg=el?.firstElementChild;
+ if(!el||!mapView||!svg?.clientWidth||!svg.clientHeight)return;
+ const left=Math.max(0,(el.clientWidth-svg.clientWidth)/2),top=Math.max(0,(el.clientHeight-svg.clientHeight)/2);
+ Object.assign(mapView,{x:(el.scrollLeft+el.clientWidth/2-left)/svg.clientWidth,y:(el.scrollTop+el.clientHeight/2-top)/svg.clientHeight});
+}
 function applyMap(){
- const el=mapBox();if(!el?.clientWidth)return;
- const {fit,max}=zoomLimits(el);
- // On a phone the first view is closer than the whole base, so that names stay readable.
- mapView||={zoom:Math.max(fit,.72),x:.5,y:.5};
- mapView.zoom=Math.max(fit,Math.min(max,mapView.zoom));
+ const el=mapBox();if(!el?.clientWidth||!el.clientHeight||!el.firstElementChild)return;
+ const {fit,maxFactor}=B.mapZoomLimits(el.clientWidth,el.clientHeight);
+ mapView||={factor:1,x:.5,y:.5};
+ mapView.factor=Math.max(1,Math.min(maxFactor,mapView.factor));
+ mapView.zoom=fit*mapView.factor;
  const svg=el.firstElementChild,w=B.MAP.width*mapView.zoom,h=B.MAP.height*mapView.zoom;
  svg.style.width=w+'px';svg.style.height=h+'px';
- el.scrollLeft=mapView.x*w-el.clientWidth/2;el.scrollTop=mapView.y*h-el.clientHeight/2;
+ const left=Math.max(0,(el.clientWidth-w)/2),top=Math.max(0,(el.clientHeight-h)/2);
+ el.scrollLeft=Math.max(0,mapView.x*w+left-el.clientWidth/2);el.scrollTop=Math.max(0,mapView.y*h+top-el.clientHeight/2);
+ const out=document.querySelector('[data-action="zoom"][data-id="out"]'),inside=document.querySelector('[data-action="zoom"][data-id="in"]');
+ if(out)out.disabled=mapView.factor<=1.001;
+ if(inside)inside.disabled=mapView.factor>=maxFactor-.001;
 }
-function zoomMap(factor){readMap();if(!mapView)return;mapView.zoom*=factor;applyMap();readMap();}
+function zoomMap(factor){readMap();if(!mapView)return;mapView.factor*=factor;applyMap();readMap();}
 function selectLot(id){
  if(dragged||!BUILDINGS[id])return;
  const same=sheet==='lot'&&lotId===id;lotId=same?'':id;sheet=same?'':'lot';render(true);
  if(!sheet)return;
  // Bring the building into the part of the base left free by its card.
  const el=mapBox();if(!el?.clientWidth)return;
- const {x,y}=B.lotPosition(id),free=el.clientHeight-($('hub-sheet')?.offsetHeight||0);
- el.scrollTo({left:x*mapView.zoom-el.clientWidth/2,top:(y+60)*mapView.zoom-free*.55,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+ if(!mapView||mapView.factor<=1)return;
+ const {x,y}=B.lotPosition(id);
+ el.scrollTo({left:x*mapView.zoom-el.clientWidth/2,top:(y+60)*mapView.zoom-el.clientHeight/2,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
 }
 function closeSheet(){sheet='';lotId='';render(true);}
 function refreshExpeditions(){

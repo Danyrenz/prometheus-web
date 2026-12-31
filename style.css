@@ -311,3 +311,38 @@ button.primary:hover:not(:disabled){background:linear-gradient(180deg,#efb57c,#b
 .hub-evolution-tile.current{border-color:#e2af7b;background:#2c2c26;box-shadow:inset 0 0 0 1px #e2af7b55}
 .hub-evolution-tile.final{border-color:#a77744}
 @media(max-width:480px){.hub-evolution-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* 0.7.2 — Wide camera: no HUD covering the buildings, true fit-to-screen overview. */
+.base{display:flex;flex-direction:column;min-height:0;background:#131b20}
+.base-toolbar{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-shrink:0;padding:6px 9px;background:linear-gradient(180deg,#2c3030,#171e21);border-bottom:1px solid #62503e}
+.base-toolbar .hud-left,.base-toolbar .hud-right{position:static;display:flex;align-items:center;gap:6px;max-width:none;min-width:0}
+.base-toolbar .hud-left{flex:1}
+.base-toolbar .hud-right{flex-shrink:0}
+.base-toolbar .hub-plate{gap:4px;padding:4px 11px 6px;min-width:100px}
+.base-toolbar .hub-plate .hub-level{font-size:25px;line-height:1.04}
+.base-toolbar .hub-plate .hub-level span{font-size:13px}
+.base-toolbar .hub-plate .level-track{width:80px;height:4px}
+.base-toolbar .hud-right .header-button{width:36px;height:36px;min-width:36px;min-height:36px;font-size:19px}
+.base>.hud-jobs{display:flex;flex:0 0 auto;gap:5px;overflow-x:auto;scrollbar-width:none;padding:4px 8px;background:#1f272a;border-bottom:1px solid #514537}
+.base>.hud-jobs button{flex:0 0 auto;max-width:210px;min-height:29px;font-size:11px;padding:4px 8px}
+.base-scroll{position:relative;inset:auto;flex:1 1 0;min-height:0;background:radial-gradient(ellipse at center,#252d30,#151c1f);align-items:flex-start}
+#base-map,.with-sheet #base-map{flex:none;margin:auto;width:100%;height:auto;max-width:none}
+.goal-bar,.hub-sheet{position:relative;left:auto;right:auto;bottom:auto;flex:0 0 auto;margin:5px 8px 8px;max-width:none;width:auto}
+.goal-bar{padding:9px 11px}
+.hub-sheet{max-height:min(53%,460px);min-height:0;flex:0 1 auto}
+.lot-label text{font-size:20px}
+.lot-label .lot-level{font-size:21px}
+.lot-label.is-locked{opacity:.64}
+@media(max-width:480px){
+ .base-toolbar{padding:5px 6px;gap:5px}
+ .base-toolbar .hud-right{gap:5px}
+ .base-toolbar .hud-right .header-button{width:35px;height:35px;min-width:35px}
+ .base-toolbar .hub-plate{min-width:89px;padding:5px 9px}
+ .base-toolbar .hub-plate .hub-level{font-size:24px}
+ .base-toolbar .hub-plate .level-track{width:68px}
+ .goal-bar{margin:4px 6px 6px;padding:9px}
+ .goal-bar .goal{gap:7px}
+ .goal-bar p{font-size:11px}
+ .goal-bar h3{font-size:14px}
+ .hub-sheet{margin:4px 6px 6px;max-height:52%}
+}

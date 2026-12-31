@@ -1,5 +1,5 @@
-export const VERSION='0.7.1';
-export const GDD_VERSION='0.195.0';
+export const VERSION='0.7.2';
+export const GDD_VERSION='0.196.0';
 export const MAX_HUB=5;
 export const grams=kg=>Math.round(kg*1000);
 export const INITIAL={credits:3000,data:100,stock:{steel:100000,copper:30000,lithium:5000}};

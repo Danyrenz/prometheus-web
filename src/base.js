@@ -2,18 +2,23 @@ import {BUILDINGS,DEPARTMENTS} from './data.js';
 // Isometric base: the ground, the lots and the buildings are separate pictures placed in one SVG.
 // A building picture depends only on the saved level, never on a running upgrade.
 // Lots and building sites use local ground units: x runs down-right, y runs down-left, z runs up.
-export const MAP={width:860,height:900};
-const CELL=138.6,ROW=74,LOT=1.2,TOP={x:430,y:166};
-// col and row are positions on screen; the command centre covers four cells.
+export const MAP={width:960,height:1100};
+const CELL=160,ROW=92,LOT=.96,TOP={x:480,y:162};
+// A central command plaza, two working wings and separate rear/front expansion lots.
 export const LOTS={
- mine:{col:-2,row:0,label:'Miniera'},furnace:{col:2,row:0,label:'Altoforno'},recycling:{col:2,row:6,label:'Riciclaggio'},
- warehouse:{col:-1,row:1,label:'Magazzino'},structural:{col:1,row:1,label:'Strutturale'},
- power:{col:-2,row:2,label:'Centrale'},assembly:{col:2,row:2,label:'Assemblaggio'},
+ mine:{col:-2,row:0,label:'Miniera'},furnace:{col:0,row:0,label:'Altoforno'},
+ structural:{col:-1,row:1,label:'Strutturale'},energyLab:{col:1,row:1,label:'Lab. energia'},
+ power:{col:-2,row:2,label:'Centrale'},warehouse:{col:2,row:2,label:'Magazzino'},
  command:{col:0,row:2,size:2,label:'Comando'},
- energyLab:{col:-2,row:4,label:'Lab. energetico'},hangar:{col:2,row:4,label:'Hangar'},
- dataCenter:{col:-1,row:5,label:'Centro dati'},robotics:{col:1,row:5,label:'Lab. robotico'},
- logistics:{col:-2,row:6,label:'Logistica'},maintenance:{col:0,row:6,label:'Manutenzione'}
+ assembly:{col:-2,row:4,label:'Assemblaggio'},hangar:{col:2,row:4,label:'Hangar'},
+ robotics:{col:-1,row:5,label:'Lab. robotico'},maintenance:{col:1,row:5,label:'Manutenzione'},
+ logistics:{col:-2,row:6,label:'Logistica'},dataCenter:{col:0,row:6,label:'Centro dati'},recycling:{col:2,row:6,label:'Riciclo'}
 };
+// Fit the entire map inside the available viewport; zoom is always relative to this overview.
+export function mapZoomLimits(width,height){
+ const fit=Math.min(width/MAP.width,height/MAP.height);
+ return {fit,maxFactor:3.5};
+}
 // The 30 HUB levels share six architectural stages. Levels 1–5 may have minor initial-stage variants.
 export const HUB_STAGES=[
  {start:1,end:5,name:"Officina sperimentale"},
@@ -36,8 +41,8 @@ export function stageOf(id,level,departments={}){
  return level>=10?4:level>=6?3:level>=4?2:1;
 }
 const n=v=>Math.round(v*10)/10;
-// 2:1 projection, the same as the ground picture.
-const WIDE=.894,FLAT=.447;
+// Slightly steeper projected ground axes match the taller terrain viewport.
+const WIDE=.866,FLAT=.5;
 const P=(x,y,z=0)=>[(x-y)*WIDE,(x+y)*FLAT-z];
 const pts=list=>list.map(p=>P(...p).map(n).join(',')).join(' ');
 const C={dark:'#28323a',slab:'#465058',graphite:'#45535e',iron:'#66737c',steel:'#8796a0',titanium:'#b3c0c8',copper:'#b06d3c',rust:'#8a5a3e',ore:'#6d5a4c',glass:'#3f8ea0',warm:'#ffc772',hot:'#ff8a3c',cyan:'#7fe3dc',hole:'#141b21'};
@@ -140,10 +145,10 @@ export function spriteId(id,stage,level=0){
  return 'command-'+(stage===1&&level>=1&&level<=5?level:spec.start);
 }
 export function artOf(id,stage,level=0){
- const [href,w,h]=SPRITES[spriteId(id,stage,level)],big=id==='command',width=big?240:172,height=width*h/w,bottom=big?160:90;
+ const [href,w,h]=SPRITES[spriteId(id,stage,level)],big=id==='command',width=big?242:150,height=width*h/w*.90,bottom=big?197:98;
  // Transparent corners do not take the tap: the building body does.
  const body=[[0,.8],[.4,1],[1,.72],[.82,.38],[.6,.12],[.18,.36]].map(([a,b])=>n((a-.5)*width)+','+n(bottom-height*(1-b))).join(' ');
- return '<image href="'+href+'" x="'+n(-width/2)+'" y="'+n(bottom-height)+'" width="'+width+'" height="'+n(height)+'"/><polygon class="lot-body" points="'+body+'"/>';
+ return '<image preserveAspectRatio="none" href="'+href+'" x="'+n(-width/2)+'" y="'+n(bottom-height)+'" width="'+width+'" height="'+n(height)+'"/><polygon class="lot-body" points="'+body+'"/>';
 }
 // The same picture outside the map, for cards. A building not yet built is shown as a plan.
 export function picture(id,stage,plan=false,level=0){
@@ -153,16 +158,16 @@ export function picture(id,stage,plan=false,level=0){
 const cellPos=(col,row)=>[TOP.x+col*CELL*WIDE,TOP.y+row*ROW];
 export function lotPosition(id){
  const lot=LOTS[id],size=lot.size||1,[x,y]=cellPos(lot.col,lot.row+size-1),middle=y+CELL*FLAT;
- return {x,y:middle-100*LOT*FLAT*size,size,labelY:middle+(size>1?88:50)};
+ return {x,y:middle-100*LOT*FLAT*size,size,labelY:middle+(size>1?110:57)};
 }
 // The plaza is a picture of its own: no building is part of it.
 function terrain(){
- const [px,py]=cellPos(0,0);
+ const [px,py]=cellPos(2,0);
  // Landing pad: decoration on the only cell without a lot.
  const pad='<g transform="translate('+n(px)+' '+n(py+(CELL-100*LOT)*FLAT)+') scale('+LOT+')">'+ellipse(50,50,0,40,'#20262a',' fill-opacity=".45" stroke="'+C.copper+'" stroke-width="1.6"')+ellipse(50,50,0,31,'none',' stroke="#b3c0c8" stroke-width="1" stroke-dasharray="7 5"')+line([[38,36],[38,64]],'titanium',3)+line([[62,36],[62,64]],'titanium',3)+line([[38,50],[62,50]],'titanium',3)+[[50,10],[90,50],[50,90],[10,50]].map(([x,y])=>lamp(x,y,1,7)).join('')+'</g>';
  return '<image href="./assets/hub-base.webp" width="'+MAP.width+'" height="'+MAP.height+'" preserveAspectRatio="none"/>'+pad;
 }
-const shadow=big=>{const k=big?1.32:1;return '<ellipse cx="8" cy="'+(big?112:52)+'" rx="'+96*k+'" ry="'+46*k+'" fill="url(#m-shadow)"/>';};
+const shadow=big=>'<ellipse cx="0" cy="'+(big?150:70)+'" rx="'+(big?120:75)+'" ry="'+(big?53:34)+'" fill="url(#m-shadow)"/>';
 const outline=(w,fill,stroke,dash,opacity=1)=>poly([[0,0],[w,0],[w,w],[0,w]],fill,' fill-opacity="'+opacity+'" stroke="'+stroke+'" stroke-width="1.6"'+(dash?' stroke-dasharray="6 5"':''));
 const frame=(w,h)=>{let out='';for(const z of [h/2,h])out+=line([[4,w-4,z],[w-4,w-4,z],[w-4,4,z]],'copper',1.5);
  for(let i=0;i<=4;i++){const a=4+(w-8)*i/4;out+=line([[a,w-4,3],[a,w-4,h]],'copper',1.7)+line([[w-4,a,3],[w-4,a,h]],'copper',1.7,.8);}return out;};
@@ -182,10 +187,10 @@ export function baseMap(lots,{selected='',target='',level=1}={}){
   ground+='<g class="lot is-'+lot.state+(id===selected?' selected':'')+'"'+attrs+' role="button" tabindex="0" aria-pressed="'+(id===selected)+'" aria-label="'+lot.name+', '+(lot.level?'livello '+lot.level+', ':'')+lot.status.toLowerCase()+'" transform="translate('+n(pos.x)+' '+n(pos.y)+') scale('+LOT+')">'+art+
    '<polygon class="lot-ring" points="'+pts([[-4,-4],[w+4,-4],[w+4,w+4],[-4,w+4]])+'"/></g>';
   // Name plate with the level on a round badge; works show the time left and a bar.
-  const text=LOTS[id].label,running=lot.time!==undefined,width=text.length*9.6+(running?86:22)+(lot.level?20:0),left=-width/2,shift=lot.level?20:0;
-  labels+='<g class="lot-label is-'+lot.state+(id===selected?' selected':'')+(id===target?' target':'')+'"'+attrs+' aria-hidden="true" transform="translate('+n(pos.x)+' '+n(pos.labelY)+')"><rect class="plate" x="'+n(left)+'" y="-14" width="'+n(width)+'" height="27" rx="5"/>'+
+  const text=LOTS[id].label,running=lot.time!==undefined,width=text.length*11+(running?91:24)+(lot.level?24:0),left=-width/2,shift=lot.level?24:0;
+  labels+='<g class="lot-label is-'+lot.state+(id===selected?' selected':'')+(id===target?' target':'')+'"'+attrs+' aria-hidden="true" transform="translate('+n(pos.x)+' '+n(pos.labelY)+')"><rect class="plate" x="'+n(left)+'" y="-15" width="'+n(width)+'" height="30" rx="6"/>'+
    '<text x="'+n(shift/2)+'" y="5" text-anchor="middle">'+text+(running?'<tspan class="lot-time" data-map-job="'+lot.uid+'" dx="7">'+lot.time+'</tspan>':'')+'</text>'+
-   (lot.level?'<circle cx="'+n(left+3)+'" r="17"/><text class="lot-level" x="'+n(left+3)+'" y="6.5" text-anchor="middle">'+lot.level+'</text>':'')+
+   (lot.level?'<circle cx="'+n(left+4)+'" r="18"/><text class="lot-level" x="'+n(left+4)+'" y="7" text-anchor="middle">'+lot.level+'</text>':'')+
    (running?'<rect class="bar" x="-40" y="17" width="80" height="6" rx="3"/><rect class="bar-done" x="-40" y="17" width="'+n(80*Math.min(1,lot.done||0))+'" height="6" rx="3" data-map-bar="'+lot.uid+'"/>':'')+'</g>';
  }
  return '<svg id="base-map" viewBox="0 0 '+MAP.width+' '+MAP.height+'" role="group" aria-label="Mappa della base, HUB '+level+'">'+DEFS+'<g aria-hidden="true">'+terrain()+'</g>'+ground+labels+'</svg>';
