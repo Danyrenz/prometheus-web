@@ -1,5 +1,5 @@
-export const VERSION='0.3.0';
-export const GDD_VERSION='0.189.0';
+export const VERSION='0.4.0';
+export const GDD_VERSION='0.190.0';
 export const MAX_HUB=5;
 export const grams=kg=>Math.round(kg*1000);
 export const INITIAL={credits:3000,data:100,stock:{steel:100000,copper:30000,lithium:5000}};
@@ -27,7 +27,7 @@ export const BUILDINGS={
  energyLab:b('Laboratorio energetico','Ricerca di sistemi energetici.',4,'INF-033',[600,20,10],15,[4]),
  logistics:b('Centro logistico','Infrastruttura per le spedizioni (modulo futuro).',4,'INF-034',[450,15,5],10,[4]),
  robotics:b('Laboratorio robotico','Ricerca degli attuatori.',5,'INF-035',[700,20,10],15,[5]),
- recycling:b('Centro di riciclaggio','Infrastruttura di recupero (modulo futuro).',5,'INF-036',[450,15,5],10,[5])
+ recycling:b('Centro di riciclaggio','Recupera i materiali dei componenti: 30% al livello 1, +5 punti per livello.',5,'INF-036',[450,15,5],10,[5])
 };
 export const HUB_UPGRADES={
  2:{research:'INF-001',credits:500,steel:15000,copper:5000,seconds:30},

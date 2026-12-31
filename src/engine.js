@@ -85,7 +85,7 @@ export function restore(raw){
 function validArmours(s){
  const uid=(n,next)=>Number.isSafeInteger(n)&&n>0&&n<next,unique=xs=>new Set(xs).size===xs.length,list=xs=>Array.isArray(xs)&&xs.every(x=>x!==null&&typeof x==='object')&&unique(xs.map(x=>x.uid));
  if(!list(s.items)||!list(s.armours)||!Number.isSafeInteger(s.nextItem)||!Number.isSafeInteger(s.nextArmour))return false;
- if(!s.items.every(i=>uid(i.uid,s.nextItem)&&Object.hasOwn(COMPONENTS,i.model)&&Number.isSafeInteger(i.hp)&&i.hp>=0&&i.hp<=COMPONENTS[i.model].pi))return false;
+ if(!s.items.every(i=>uid(i.uid,s.nextItem)&&Object.hasOwn(COMPONENTS,i.model)&&Number.isSafeInteger(i.hp)&&i.hp>=0&&i.hp<=COMPONENTS[i.model].pi&&(i.fav===undefined||i.fav===true)))return false;
  const slots=Object.keys(SLOTS),used=[];
  for(const a of s.armours){
   if(!uid(a.uid,s.nextArmour)||typeof a.name!=='string'||!a.name||a.name.length>NAME_LIMIT||!a.parts||typeof a.parts!=='object'||Object.keys(a.parts).length!==slots.length)return false;
@@ -523,9 +523,37 @@ export function sellItem(s,uid){
  const item=A.itemOf(s,uid);
  if(!item||A.holderOf(s,uid))return fail('Si possono vendere solo componenti non installati.');
  if(repairing(s,uid))return fail('Componente in riparazione.');
+ if(item.fav)return fail('Componente preferito: togli prima la stella.');
  const price=itemPrice(item);if(price<=0)return fail('Il componente è fuori uso e non ha valore di vendita.');
  s.items=s.items.filter(i=>i!==item);s.credits+=price;settle(s);
  return ok('Vendita completata: '+price+' crediti.');
+}
+export const recycleShare=s=>s.buildings.recycling?25+5*s.buildings.recycling:0;
+export function recycleQuote(s,uids){
+ const share=recycleShare(s),ids=[...new Set(uids)],items=ids.map(uid=>A.itemOf(s,uid)),materials={};
+ if(!share)return {locked:'Richiede il Centro di riciclaggio.',materials};
+ if(!items.length)return {locked:'Seleziona almeno un componente.',materials};
+ for(const [i,item] of items.entries()){
+  if(!item||A.holderOf(s,ids[i]))return {locked:'Si possono riciclare solo componenti non installati.',materials:{}};
+  if(repairing(s,ids[i]))return {locked:'Componente in riparazione.',materials:{}};
+  if(item.fav)return {locked:'Un componente preferito non si può riciclare.',materials:{}};
+  for(const [id,n] of Object.entries(COMPONENTS[item.model].materials)){const q=Math.floor(n*share/100);if(q)materials[id]=(materials[id]||0)+q;}
+ }
+ return {materials,items};
+}
+export function recycle(s,uids){
+ const q=recycleQuote(s,uids);if(q.locked)return fail(q.locked);
+ const gained=sum(Object.values(q.materials)),removed=sum(q.items.map(i=>COMPONENTS[i.model].weight));
+ if(gained-removed>freeStorage(s))return fail('Magazzino pieno.');
+ s.items=s.items.filter(i=>!q.items.includes(i));
+ for(const [id,n] of Object.entries(q.materials))s.stock[id]=amount(s,id)+n;
+ settle(s);
+ return ok((q.items.length===1?'1 componente riciclato':q.items.length+' componenti riciclati')+': '+(gained/1000).toLocaleString('it-IT',{maximumFractionDigits:2})+' kg recuperati.');
+}
+export function toggleFavourite(s,uid){
+ const item=A.itemOf(s,uid);if(!item)return fail('Componente non trovato.');
+ if(item.fav){delete item.fav;return ok('Componente non più protetto.');}
+ item.fav=true;return ok('Componente protetto da vendita e riciclaggio.');
 }
 export function theoreticalPrice(id,seen=new Set()){
  const m=MATERIALS[id];if(!m||seen.has(id))return null;

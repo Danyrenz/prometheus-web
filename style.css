@@ -249,4 +249,11 @@ dialog button{min-height:44px}dialog input{font-size:16px}
 .map-hint{margin:0;padding:2px 4px}.lot-panel{display:grid;gap:11px;border-color:#7c5a36;scroll-margin:12px 0 calc(90px + var(--safe-bottom))}.lot-panel .build-card{border:0!important;padding:0!important;background:none!important}
 #structure-list summary{min-height:44px;display:flex;align-items:center}
 .hub-hero .goal{border-top:0}
+
+/* 0.4.0 — Recycling. */
+.spare-name{display:flex;align-items:center;gap:6px;min-width:0}.pick{width:44px;height:44px;padding:0;border:0;background:none;display:grid;place-items:center;flex:none;margin-left:-10px}.pick span{width:22px;height:22px;border:2px solid #6b7f8a;border-radius:5px;display:grid;place-items:center;font-size:14px;line-height:1}.pick[aria-checked=true] span{background:var(--accent);border-color:var(--accent);color:#08201d}.pick:disabled{opacity:.35}
+.star{min-width:44px;font-size:17px!important;padding:0!important}.star[aria-pressed=true]{color:#ffc772;border-color:#7c5a36}
+.recycle-bar{display:grid;gap:9px;padding-top:12px}
+#spares .inventory-row .form-actions{flex:none;max-width:52%;justify-content:flex-end}#spares .inventory-row .form-actions button{white-space:nowrap}#spares .spare-name{flex:1}.star{flex:none;height:44px;background:none!important}
+#spares .star{border:0;width:36px;min-width:36px}#spares .pick{width:40px}#spares .spare-name{gap:2px}@media(max-width:360px){#spares .spare-name{font-size:12px}#spares .form-actions button{padding:0 9px;font-size:12px}}
 @media(max-width:480px){.top-status .header-button span{display:inline-block!important}}
