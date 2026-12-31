@@ -1,4 +1,6 @@
-import {BUILDINGS,DEPARTMENTS,RESEARCH,RECIPES,PROTOTYPE,MATERIALS,REWARDS,VERSION,GDD_VERSION,MAX_HUB} from './data.js';
+import {BUILDINGS,DEPARTMENTS,RESEARCH,RECIPES,PROTOTYPE,ORDINARY,COMPONENTS,SLOTS,MATERIALS,REWARDS,VERSION,GDD_VERSION,MAX_HUB,MISSIONS,MISSION_HUB,ENEMIES,ENEMY_ZONES,COMBAT,MAP_SIZE,BARE_RECOVERY} from './data.js';
+import * as A from './armour.js';
+import * as M from './missions.js';
 import * as E from './engine.js';
 const $=id=>document.getElementById(id);
 const SAVE='prometheus-save-v1';
@@ -9,19 +11,27 @@ const duration=ms=>{const s=Math.max(0,Math.ceil(ms/1000));return s>=3600?Math.f
 const badge=(text,cls='')=>'<span class="badge '+cls+'">'+esc(text)+'</span>';
 const stock=id=>state.stock[id]||0;
 const navItems=[['hub','HUB','▦'],['research','Ricerca','⌬'],['production','Produzione','◉'],['hangar','Hangar','◇'],['warehouse','Magazzino','▤'],['missions','Missioni','⊕'],['pilot','Pilota','◎']];
-let state;
+let storage=null;
+try{storage=localStorage;}catch{/* Storage blocked by the browser. */}
+const slot=E.loadSave(storage,SAVE);
+let state=slot.state;
 let saved=false;
-try{state=E.restore(localStorage.getItem(SAVE));}catch{}
-if(!state)state=E.createGame();
+const unreadable=slot.protect&&!!storage;
 const previousNow=state.now;
 E.advance(state,Date.now());
 let page='hub',prodTab='mine',researchFilter='all',branchFilter='all',warehouseFilter='all';
+let armourId=null,partsTab='ordinary',preview=null;
 let lastSignature='',lastOperationsSignature='',toastTimer,opsOpen=false,deferredInstall=null,pendingImport=null;
 const mobileLayout=matchMedia('(max-width: 830px)');
 const standalone=()=>!!navigator.standalone||matchMedia('(display-mode: standalone)').matches;
-function save(){try{localStorage.setItem(SAVE,E.serialize(state));saved=true;$('save-status').textContent='Salvataggio locale';}catch{saved=false;$('save-status').textContent='Salvataggio non disponibile';}}
+function save(){try{E.writeSave(storage,SAVE,state,slot);saved=true;$('save-status').textContent='Salvataggio locale';}catch{saved=false;$('save-status').textContent='Salvataggio non disponibile';}}
 function toast(message,error=false){const t=$('toast');t.textContent=message;t.className='show'+(error?' error':'');clearTimeout(toastTimer);toastTimer=setTimeout(()=>{t.className='';},3600);}
 const result=r=>{toast(r.message,!r.ok);save();render(true);};
+// Mission actions report in the event list: only refusals need a message.
+function play(r){
+ if(!r.ok)toast(r.message,true);
+ save();render(true);if(state.mission?.status!=='active')window.scrollTo({top:0,behavior:'instant'});
+}
 function iconButton(action,label,cls='primary',attrs=''){return '<button class="'+cls+'" data-action="'+action+'" '+attrs+'>'+esc(label)+'</button>';}
 const actionAttrs=(kind,id)=>'data-kind="'+esc(kind)+'" data-id="'+esc(id)+'"';
 function costLine(spec){
@@ -44,13 +54,32 @@ function meter(percent,cls=''){return '<div class="progress '+cls+'" role="progr
 function sectionHead(title,extra=''){return '<div class="section-title"><h2>'+esc(title)+'</h2>'+extra+'</div>';}
 function head(title,subtitle=''){return '<header class="page-head"><div><h1>'+esc(title)+'</h1>'+(subtitle?'<p>'+esc(subtitle)+'</p>':'')+'</div></header>';}
 function renderNav(){
- $('nav').innerHTML=navItems.map(([id,label,icon])=>'<button data-action="nav" data-page="'+id+'" class="'+(page===id?'active':'')+'" '+(page===id?'aria-current="page"':'')+' '+(['missions','pilot'].includes(id)?'disabled title="Previsto nelle prossime fasi"':'')+'><span class="nav-icon" aria-hidden="true">'+icon+'</span>'+label+'</button>').join('')+'<div class="nav-bottom"><span class="tiny muted">Build '+VERSION+' · GDD '+GDD_VERSION+'</span>'+iconButton('open-settings','Impostazioni','small')+'</div>';
+ $('nav').innerHTML=navItems.map(([id,label,icon])=>'<button data-action="nav" data-page="'+id+'" class="'+(page===id?'active':'')+'" '+(page===id?'aria-current="page"':'')+' '+(id==='pilot'?'disabled title="Previsto nelle prossime fasi"':'')+'><span class="nav-icon" aria-hidden="true">'+icon+'</span>'+label+'</button>').join('')+'<div class="nav-bottom"><span class="tiny muted">Build '+VERSION+' · GDD '+GDD_VERSION+'</span>'+iconButton('open-settings','Impostazioni','small')+'</div>';
 }
 function renderResources(){
  const p=E.power(state,true),actual=E.power(state),planned=Math.abs(p.used-actual.used)>1e-8;
  const items=[['Crediti',fmt(state.credits),'','credit'],['Dati scientifici',fmt(state.data),'','data'],['Acciaio',fmt(stock('steel')/1000,3),'kg','steel'],['Rame raffinato',fmt(stock('copper')/1000,3),'kg','copper']];
  $('resources').innerHTML=items.map(([a,b,c,kind])=>'<div class="resource resource-'+kind+'"><div class="label">'+a+'</div><div class="value">'+b+(c?'<span class="unit">'+c+'</span>':'')+'</div></div>').join('')+
  '<div class="resource energy"><div class="energy-info"><div class="label">Potenza HUB'+(planned?' · prevista':'')+'</div><div class="value '+(p.used/p.capacity>.9?'warn':'')+'">'+fmt(p.used,2)+' / '+fmt(p.capacity)+'<span class="unit">kW</span></div></div>'+meter(p.capacity?p.used/p.capacity*100:0,p.used/p.capacity>.9?'amber':'')+'</div>';
+}
+let lastAlert='';
+function renderStorageAlert(){
+ const a=E.storageAlert(state);let html='';
+ if(a){
+  const left=Math.floor(a.hoursLeft),eta=left<1?'meno di un’ora':left===1?'circa un’ora':'circa '+left+' ore';
+  html='<div><strong>'+(a.full?'Magazzino pieno: estrazione sospesa':'Magazzino quasi pieno')+'</strong><p>'+
+  (a.full?'La miniera riparte quando si libera spazio.':'Al ritmo attuale l’estrazione si ferma tra '+eta+'.')+
+  ' Occupano più spazio: '+a.top.map(x=>esc(MATERIALS[x.id].name)+' '+fmt(x.amount/1000)+' kg').join(', ')+'. Vendi o usa le scorte.</p></div>'+
+  iconButton('market-link','Vai al mercato','small primary',a.sell?'data-item="'+a.sell+'"':'');
+ }
+ if(html===lastAlert)return;
+ lastAlert=html;const el=$('storage-alert');
+ el.className='storage-alert'+(a?.full?' full':'');el.innerHTML=html;el.hidden=!a;
+}
+function openMarket(item){
+ warehouseFilter='all';navigate('warehouse');
+ if(item){$('market-material').value=item;marketQuote();}
+ $('market').scrollIntoView({block:'center'});
 }
 function currentGoal(){
  const r=id=>state.researched[id],b=id=>state.buildings[id];
@@ -75,11 +104,17 @@ function currentGoal(){
  if(!r('ENE-001'))return action('research','ENE-001','Generatore elettrochimico','Completa il requisito di HUB5.');
  if(!r('INF-004'))return action('research','INF-004','Meccanizzazione','Ultima ricerca del percorso iniziale.');
  if(b('command')<5)return action('build','command','Raggiungi HUB5','Completa lo sviluppo della prima fase.');
- if(!state.assembled)return {text:'Completa il Prototipo 01',desc:'Fabbrica e assembla gli 11 componenti nell’Hangar.',link:'hangar'};
- return {text:'Prima fase disponibile completata',desc:'HUB5 e Prototipo 01 operativi. Puoi continuare a estrarre, commerciare e sviluppare le tecnologie disponibili.',link:'production'};
+ if(!state.armours.length)return {text:'Completa il Prototipo 01',desc:'Fabbrica e assembla gli 11 componenti nell’Hangar.',link:'hangar'};
+ if(!r('ENE-051'))return action('research','ENE-051','Circuiti in rame','Primo sistema interno dell’armatura ordinaria. Se mancano crediti o dati, le missioni li forniscono.');
+ if(!r('ENE-031'))return action('research','ENE-031','Accumulo agli ioni di litio','Sblocca la batteria dell’armatura ordinaria.');
+ if(!r('INF-035'))return action('research','INF-035','Infrastrutture robotiche','Sblocca il Laboratorio robotico.');
+ if(!b('robotics'))return action('build','robotics','Costruisci il Laboratorio robotico','Necessario per gli attuatori ordinari.');
+ if(!r('MEC-001'))return action('research','MEC-001','Attuatori elettromeccanici','Ultimo componente dell’armatura ordinaria.');
+ if(!state.armours.some(x=>Object.values(x.parts).every(uid=>COMPONENTS[A.itemOf(state,uid).model].unlock)))return {text:'Completa l’armatura ordinaria',desc:'Fabbrica gli 11 componenti ordinari e assemblali nell’Hangar.',link:'hangar'};
+ return {text:'Prima fase disponibile completata',desc:'HUB5 e armatura ordinaria operativi. Affronta le missioni di difficoltà II.',link:'missions'};
 }
 function goalAction(g){
- if(g.link)return iconButton('nav',g.link==='hangar'?'Apri Hangar':'Apri produzione','primary','data-page="'+g.link+'"');
+ if(g.link)return iconButton('nav',{hangar:'Apri Hangar',missions:'Apri missioni'}[g.link],'primary','data-page="'+g.link+'"');
  const spec=g.kind==='build'?E.describeBuild(state,g.id):E.describeResearch(state,g.id);
  if(E.isPending(state,g.kind,g.id))return '';
  if(spec.locked)return '<p class="tiny warn">'+esc(spec.locked)+'</p>';
@@ -110,12 +145,13 @@ function renderHub(){
  const goal=currentGoal(),level=state.buildings.command;
  const accessible=[],future=[];
  for(const [id,b] of Object.entries(BUILDINGS)){const card=buildingCard(id,b);if(state.buildings[id]||!E.describeBuild(state,id).locked)accessible.push(card);else future.push(card);}
- const parts=Object.keys(state.parts).length,built=Object.values(state.buildings).filter(Boolean).length;
+ const parts=Object.keys(PROTOTYPE).filter(id=>E.ownsModel(state,id)).length,wins=Object.values(state.missionsDone).reduce((a,b)=>a+b,0),built=Object.values(state.buildings).filter(Boolean).length;
  return head('Centro di comando','')+
  '<section class="panel hero hub-hero"><div class="hub-scene"><img src="./assets/hub-workshop.webp" alt="" width="900" height="600" fetchpriority="high"><div class="hub-scene-overlay"><div class="scene-status"><span class="scene-dot"></span>Centro operativo</div><div class="hero-top"><div><div class="hub-level"><span>HUB</span>'+level+'</div><p class="tiny">Officina sperimentale · Fase 1</p></div></div><div class="level-track" aria-label="Progressione prima fase: HUB '+level+' su '+MAX_HUB+'">'+Array.from({length:MAX_HUB},(_,i)=>'<span class="'+(i<level?'done':'')+'"></span>').join('')+'</div></div></div>'+
  '<div class="goal"><div class="goal-copy"><span class="tiny positive">PROSSIMO OBIETTIVO</span><h3>'+esc(goal.text)+'</h3><p>'+esc(goal.desc)+'</p>'+goalDetails(goal)+'</div>'+goalAction(goal)+'</div></section>'+
  '<section class="panel structures-panel">'+sectionHead('Strutture','<span class="meta">'+built+' operative</span>')+'<div class="cards">'+accessible.join('')+'</div>'+(future.length?'<details id="future-structures"><summary>Strutture da sbloccare ('+future.length+')</summary><div class="cards">'+future.join('')+'</div></details>':'')+'</section>'+
- '<section class="panel">'+sectionHead('Dotazione e premi')+'<div class="reward-row"><span>Prototipo 01 · '+(state.assembled?'Assemblato':parts+'/11 componenti')+'</span>'+iconButton('nav','Hangar','small','data-page="hangar"')+'</div>'+
+ '<section class="panel">'+sectionHead('Dotazione e premi')+'<div class="reward-row"><span>'+(state.armours.length?'Armature: '+state.armours.length:'Prototipo 01 · '+parts+'/11 componenti')+'</span>'+iconButton('nav','Hangar','small','data-page="hangar"')+'</div>'+
+ '<div class="reward-row"><span>'+(state.mission?.status==='active'?'Missione in corso':'Missioni completate: '+wins)+'</span>'+iconButton('nav','Missioni','small','data-page="missions"')+'</div>'+
  Object.entries(REWARDS).map(([id,r])=>'<div class="reward-row"><span>'+esc(r.name)+'</span>'+badge(state.rewards[id]?'Ricevuto':'+'+fmt(r.credits)+' cr · +'+r.data+' dati',state.rewards[id]?'good':'')+'</div>').join('')+'</section>';
 }
 function refreshHubTimers(){
@@ -140,8 +176,8 @@ function renderResearch(){
 }
 function renderMine(){
  if(!state.buildings.mine)return '<div class="panel"><h2>Complesso minerario non costruito</h2><p class="muted tiny">Sblocca Infrastrutture metallurgiche e raggiungi HUB2.</p>'+iconButton('nav','Vai all’HUB','primary','data-page="hub"')+'</div>';
- const rates=E.miningRates(state),total=Object.values(rates).reduce((a,b)=>a+b,0);
- return '<div class="panel"><div class="mine-summary"><div><h3>Estrazione attiva</h3><p class="tiny muted">Produzione continua, anche offline.</p></div><strong id="mine-total">'+fmt(total,2)+' kg/h</strong></div>'+
+ const rates=E.miningRates(state),total=Object.values(rates).reduce((a,b)=>a+b,0),stopped=E.storageAlert(state)?.full;
+ return '<div class="panel"><div class="mine-summary"><div><h3>'+(stopped?'Estrazione sospesa':'Estrazione attiva')+'</h3><p class="tiny '+(stopped?'warn':'muted')+'">'+(stopped?'Magazzino pieno: riparte quando si libera spazio.':'Produzione continua, anche offline.')+'</p></div><strong id="mine-total">'+fmt(stopped?0:total,2)+' kg/h</strong></div>'+
  '<div class="cards">'+Object.entries(DEPARTMENTS).map(([id,d])=>{const lvl=state.departments[id],keys=d.resources.filter(x=>E.unlockedMaterial(state,x)),spec=E.describeDepartment(state,id);
  const capacity=E.departmentCapacity(state,id);
  return '<article class="build-card"><div class="card-top"><h3>'+esc(d.name)+'</h3>'+badge(lvl?'LIV. '+lvl:'Bloccato',lvl?'good':'')+'</div><strong class="positive mono">'+fmt(capacity,2)+' kg/h di capacità</strong>'+
@@ -160,11 +196,135 @@ function renderRecipes(kind){
 function renderProduction(){
  return head('Produzione','Estrazione, materiali raffinati e leghe.')+'<div class="tabs">'+[['mine','Miniera'],['refine','Raffinazione'],['alloy','Leghe']].map(([id,label])=>iconButton('prod-tab',label,'small '+(prodTab===id?'active':''),'data-tab="'+id+'"')).join('')+'</div>'+(prodTab==='mine'?renderMine():renderRecipes(prodTab));
 }
+const pct=i=>Math.ceil(i.hp/COMPONENTS[i.model].pi*100);
+const rowClass=i=>{const p=i.hp/COMPONENTS[i.model].pi;return p>.75?'':'amber';};
+function currentArmour(){return A.armourOf(state,armourId)||state.armours[0]||null;}
+const spec=(value,label)=>'<div class="spec"><strong>'+value+'</strong>'+esc(label)+'</div>';
+function armourSpecs(pieces){
+ const s=A.armourStats(pieces);
+ return spec(fmt(s.weight,1)+' kg','Peso')+spec(fmt(s.load,1)+' kg','Carico disponibile')+spec(fmt(s.hp)+' / '+fmt(s.pi),'Integrità strutturale')+spec(fmt(s.force),'Forza')+spec(fmt(s.energyFull,1),'Energia / turno')+spec(A.cellsPerAction(pieces,s),'Caselle / azione');
+}
+function repairControl(item){
+ const id=String(item.uid);
+ if(E.isPending(state,'repair',id))return badge('In riparazione','warning');
+ if(item.hp>=COMPONENTS[item.model].pi)return '';
+ const d=E.describeRepair(state,id);
+ return d.locked?'<span class="tiny muted">'+esc(d.locked)+'</span>':iconButton('enqueue','Ripara · '+fmt(d.cost.credits)+' cr','small',actionAttrs('repair',id));
+}
+function slotRow(armour,slot,spares,busy){
+ const item=A.itemOf(state,armour.parts[slot]),options=spares.filter(i=>COMPONENTS[i.model].slot===slot);
+ return '<div class="slot-row"><div class="slot-head"><div><span class="tiny muted">'+esc(SLOTS[slot])+'</span><h3>'+esc(COMPONENTS[item.model].name)+'</h3></div><span class="tiny mono">'+fmt(item.hp)+' / '+COMPONENTS[item.model].pi+' PI</span></div>'+meter(pct(item),rowClass(item))+
+ '<div class="form-actions">'+repairControl(item)+(options.length&&!busy?'<select data-slot-select aria-label="Sostituisci '+esc(SLOTS[slot])+'"><option value="">Sostituisci…</option>'+options.map(i=>'<option value="'+i.uid+'"'+(preview===i.uid?' selected':'')+'>'+esc(COMPONENTS[i.model].name)+' · '+pct(i)+'%</option>').join('')+'</select>':'')+'</div>'+
+ (options.some(i=>i.uid===preview)?previewBox(armour,slot):'')+'</div>';
+}
+function previewBox(armour,slot){
+ const pieces=A.piecesOf(state,armour),before=A.armourStats(pieces),after=A.armourStats({...pieces,[slot]:A.itemOf(state,preview)});
+ const line=(label,a,b,unit='')=>a===b?'':'<span>'+label+' '+fmt(a,1)+' → <strong>'+fmt(b,1)+unit+'</strong></span>';
+ const changes=line('Peso',before.weight,after.weight,' kg')+line('Carico',before.load,after.load,' kg')+line('Integrità',before.hp,after.hp)+line('Forza',before.force,after.force)+line('Energia',before.energyFull,after.energyFull);
+ return '<div class="preview"><div class="price">'+(changes||'<span>Nessuna differenza nelle statistiche</span>')+'</div>'+(after.overweight?'<p class="tiny warn">Con questo pezzo l’armatura supera il peso consentito e non può partire in missione.</p>':'')+iconButton('install','Installa','small primary','data-id="'+preview+'"')+'</div>';
+}
 function renderHangar(){
- const done=Object.keys(state.parts).filter(k=>state.parts[k]).length;
- return head('Hangar','Fabbricazione del primo prototipo.')+
- '<section class="panel"><div class="armour-board"><div><p class="tiny positive">PROTOTIPO 01</p><div class="big">'+(state.assembled?'Operativo':done+'/11')+'</div><p class="tiny muted">'+(state.assembled?'Componenti installati nell’armatura.':'Componenti necessari al primo assemblaggio.')+'</p></div><div class="specs"><div class="spec"><strong>68 kg</strong>Peso nominale</div><div class="spec"><strong>12 kg</strong>Carico disponibile</div><div class="spec"><strong>6</strong>Energia / turno</div><div class="spec"><strong>80 kg</strong>Limite strutturale</div></div></div>'+meter(done/11*100)+'<p class="tiny muted" style="margin:10px 0">500 crediti · 59 kg acciaio · 7 kg rame · 2 kg litio · 55 s di fabbricazione seriale</p><div class="form-actions">'+(state.assembled?badge('Assemblato','good'):iconButton('prototype','Accoda tutti i componenti','primary')+iconButton('assemble','Assembla','small',done===11?'':'disabled'))+'</div></section>'+
- '<section class="panel">'+sectionHead('Componenti rudimentali','<span class="meta">'+E.runningCount(state,'part')+' / '+state.buildings.assembly+' slot</span>')+'<div class="parts-grid">'+Object.entries(PROTOTYPE).map(([id,p])=>'<article class="part-card '+(state.parts[id]?'ready':'')+'"><h3>'+esc(p.name)+'</h3><p class="muted">'+kg(p.weight)+' · '+p.pi+' PI</p>'+(state.parts[id]?badge(state.assembled?'Installato':'Prodotto','good'):costLine(E.describePart(state,id))+buttonFor('part',id,E.describePart(state,id),'Fabbrica'))+'</article>').join('')+'</div></section>';
+ const armour=currentArmour(),spares=E.spareItems(state),busy=!!armour&&state.mission?.status==='active'&&state.mission.armour===armour.uid;
+ let html=head('Hangar','Armature: '+state.armours.length+' / '+E.hangarLimit(state));
+ if(armour){
+  const pieces=A.piecesOf(state,armour),stats=A.armourStats(pieces),damaged=E.damagedItems(state,armour);
+  if(state.armours.length>1)html+='<div class="filters"><select id="armour-select" aria-label="Armatura">'+state.armours.map(a=>'<option value="'+a.uid+'"'+(a===armour?' selected':'')+'>'+esc(a.name)+'</option>').join('')+'</select></div>';
+  html+='<section class="panel">'+sectionHead(armour.name,busy?badge('In missione','warning'):stats.overweight?badge('Troppo pesante','warning'):badge('Operativa','good'))+'<div class="armour-board"><div class="specs">'+armourSpecs(pieces)+'</div></div>'+
+  (stats.overweight?'<p class="tiny warn">Il peso supera il limite di telaio o attuatori: ripara o sostituisci i pezzi prima di partire.</p>':'')+
+  '<div class="form-actions">'+(damaged.length&&!busy?iconButton('repair-all','Ripara tutto ('+damaged.length+')','primary','data-id="'+armour.uid+'"'):'')+iconButton('nav','Missioni',damaged.length?'':'primary','data-page="missions"')+'</div>'+
+  '<details id="armour-parts"><summary>Componenti installati (11)</summary><div class="slots">'+Object.keys(SLOTS).map(slot=>slotRow(armour,slot,spares,busy)).join('')+'</div>'+
+  '<form class="form-actions rename" data-form="rename" data-id="'+armour.uid+'"><label class="tiny muted" for="armour-name">Nome</label><input id="armour-name" name="name" maxlength="30" required value="'+esc(armour.name)+'"><button class="small" type="submit">Rinomina</button></form></details></section>';
+ }
+ const set=E.spareSet(state),ready=Object.values(set).filter(Boolean).length,first=!armour;
+ const tab=first?'prototype':partsTab,catalog=tab==='prototype'?PROTOTYPE:ORDINARY;
+ html+='<section class="panel">'+sectionHead(first?'Prototipo 01':'Nuova armatura','<span class="meta">'+ready+' / 11 pezzi pronti</span>')+meter(ready/11*100)+
+ '<p class="tiny muted" style="margin:10px 0">'+(first?'500 crediti · 59 kg acciaio · 7 kg rame · 2 kg litio · 55 s di fabbricazione':'Si usano i migliori componenti liberi in magazzino. Rudimentali e ordinari si possono combinare.')+'</p>'+
+ '<div class="form-actions">'+(first?iconButton('prototype','Accoda tutti i componenti','primary'):'')+iconButton('assemble','Assembla',first?'':'primary',ready===11?'':'disabled')+'</div></section>';
+ html+='<section class="panel">'+sectionHead('Fabbricazione','<span class="meta">'+E.runningCount(state,'part')+' / '+state.buildings.assembly+' slot</span>')+
+ (first?'':'<div class="tabs two">'+[['ordinary','Ordinari I'],['prototype','Rudimentali']].map(([id,label])=>iconButton('parts-tab',label,'small '+(tab===id?'active':''),'data-tab="'+id+'"')).join('')+'</div>')+
+ (tab==='ordinary'?'<div class="form-actions" style="margin-bottom:10px">'+iconButton('ordinary','Accoda i pezzi mancanti','small primary')+'</div>':'')+
+ '<div class="parts-grid">'+Object.entries(catalog).map(([id,p])=>{const d=E.describePart(state,id),own=state.items.filter(i=>i.model===id).length;return '<article class="part-card '+(own?'ready':'')+'"><h3>'+esc(p.name)+'</h3><p class="muted">'+kg(p.weight)+' · '+p.pi+' PI</p>'+(own?badge('Posseduti: '+own,'good'):'')+(d.locked?(own?'':'<p class="tiny warn">'+esc(d.locked)+'</p>'):costLine(d)+buttonFor('part',id,d,'Fabbrica'))+'</article>';}).join('')+'</div></section>';
+ if(spares.length)html+='<section class="panel">'+sectionHead('Componenti in magazzino','<span class="meta">'+spares.length+'</span>')+spares.map(i=>'<div class="inventory-row"><div>'+esc(COMPONENTS[i.model].name)+' <span class="tiny muted">'+pct(i)+'%'+(E.installable(state,i)?'':' · da ricercare')+'</span></div><div class="form-actions">'+repairControl(i)+(E.isPending(state,'repair',String(i.uid))?'':iconButton('sell-item','Vendi · '+fmt(E.itemPrice(i))+' cr','small','data-id="'+i.uid+'"'))+'</div></div>').join('')+'</section>';
+ return html;
+}
+const ROMAN=['','I','II'];
+function rewardLine(id,def,d,stats){
+ const i=d-1,items=[fmt(def.credits[i])+' cr'];if(def.data[i])items.push(fmt(def.data[i])+' dati');
+ // What this armour can really bring back: no recovery tools yet, limited collection and load.
+ items.push('bottino fino a '+fmt(Math.min(def.loot[i]*(id==='recovery'?BARE_RECOVERY:1),stats.load,id==='extraction'?stats.gather:Infinity),1)+' kg');
+ return '<div class="price">'+items.map(x=>'<span>'+x+'</span>').join('')+'</div>';
+}
+function renderMissions(){
+ if(state.mission)return state.mission.status==='active'?renderBattle():renderReport();
+ const armour=currentArmour();
+ if(!armour)return head('Missioni','Attività manuali a turni.')+'<section class="panel"><h2>Serve un’armatura</h2><p class="muted tiny" style="margin:8px 0 12px">Fabbrica e assembla il Prototipo 01 nell’Hangar: basta la dotazione iniziale.</p>'+iconButton('nav','Vai all’Hangar','primary','data-page="hangar"')+'</section>';
+ const pieces=A.piecesOf(state,armour),stats=A.armourStats(pieces),damaged=E.damagedItems(state,armour);
+ return head('Missioni','Attività manuali a turni. Si possono ripetere senza attesa.')+
+ '<section class="panel">'+sectionHead('Armatura',badge('Integrità '+Math.ceil(stats.hp/stats.pi*100)+'%',damaged.length?'warning':'good'))+
+ (state.armours.length>1?'<div class="filters"><select id="armour-select" aria-label="Armatura">'+state.armours.map(a=>'<option value="'+a.uid+'"'+(a===armour?' selected':'')+'>'+esc(a.name)+'</option>').join('')+'</select></div>':'<h3>'+esc(armour.name)+'</h3>')+
+ '<div class="price" style="margin:9px 0"><span>Carico '+fmt(stats.load,1)+' kg</span><span>Energia '+fmt(stats.energyFull,1)+' / turno</span><span>'+A.cellsPerAction(pieces,stats)+' caselle / azione</span></div>'+
+ (damaged.length?'<div class="form-actions">'+iconButton('repair-all','Ripara tutto ('+damaged.length+')','small primary','data-id="'+armour.uid+'"')+'</div>':'')+'</section>'+
+ '<section class="panel">'+sectionHead('Missioni disponibili')+'<div class="cards">'+Object.entries(MISSIONS).map(([id,def])=>'<article class="build-card"><div class="card-top"><div><p>'+esc(def.category)+'</p><h3>'+esc(def.name)+'</h3></div></div><p>'+esc(def.goal)+'</p><p class="tiny">Facoltativo (+20%): '+esc(def.bonus)+'</p>'+
+ Object.keys(MISSION_HUB).map(Number).map(d=>{const locked=M.missionGate(state,id,d,armour.uid),done=state.missionsDone[id+':'+d]||0;return '<div class="mission-tier"><div class="card-top"><strong>Difficoltà '+ROMAN[d]+'</strong>'+(done?badge('Completata × '+done,'good'):'')+'</div>'+rewardLine(id,def,d,stats)+(locked?'<p class="tiny warn">'+esc(locked)+'</p>':iconButton('start-mission','Parti','small primary','data-id="'+id+'" data-difficulty="'+d+'"'))+'</div>';}).join('')+'</article>').join('')+'</div></section>';
+}
+function cellLabel(m,cell,options){
+ const at='Riga '+(Math.floor(cell/MAP_SIZE)+1)+', colonna '+(cell%MAP_SIZE+1),parts=[];
+ if(cell===m.pos)parts.push('la tua armatura');
+ const e=m.enemies.find(e=>e.cell===cell&&M.visible(m,e));if(e)parts.push(ENEMIES[e.family].name);
+ if(m.walls.includes(cell))parts.push('ostacolo');
+ if(cell===m.exit)parts.push('uscita');
+ const o=m.objects.find(o=>o.cell===cell&&!o.done);if(o)parts.push(o.kind==='bonus'?'obiettivo secondario':'obiettivo');
+ if(options.has(cell))parts.push(options.get(cell)+' PA');
+ return at+(parts.length?': '+parts.join(', '):'');
+}
+function renderBoard(m){
+ const options=M.moveOptions(state);let html='';
+ for(let cell=0;cell<MAP_SIZE*MAP_SIZE;cell++){
+  const i=m.enemies.findIndex(e=>e.cell===cell&&M.visible(m,e)),o=m.objects.find(o=>o.cell===cell&&!o.done),classes=['cell'];
+  let mark='';
+  if(m.walls.includes(cell))classes.push('wall');
+  if(cell===m.exit){classes.push('exit');mark='⌂';}
+  if(o){classes.push(o.kind);mark=o.kind==='bonus'?'★':'◆';}
+  if(i>=0){classes.push('enemy');mark=ENEMIES[m.enemies[i].family].mark;}
+  if(cell===m.pos){classes.push('me');mark='P';}
+  if(options.has(cell))classes.push('go','go'+options.get(cell));
+  const act=i>=0?'data-action="attack" data-id="'+i+'"':options.has(cell)?'data-action="move" data-cell="'+cell+'"':'tabindex="-1" disabled';
+  html+='<button class="'+classes.join(' ')+'" '+act+' aria-label="'+esc(cellLabel(m,cell,options))+'">'+mark+'</button>';
+ }
+ return '<div class="board" role="group" aria-label="Mappa">'+html+'</div>';
+}
+function interactLabel(m){
+ const o=M.objectHere(m);if(!o)return '';
+ if(o.kind==='bonus')return {extraction:'Analizza la sonda',science:'Raccogli il campione',recovery:'Apri il contenitore'}[m.id];
+ return m.id==='extraction'?'Raccogli '+MATERIALS[o.material].name:m.id==='science'?'Analizza l’anomalia':'Apri il contenitore';
+}
+function renderBattle(){
+ const c=M.context(state),{m}=c,def=MISSIONS[m.id],p=M.progress(m),seen=m.enemies.map((e,i)=>[e,i]).filter(([e])=>M.visible(m,e)),alive=m.enemies.filter(M.enemyAlive).length,label=interactLabel(m);
+ const shown=m.id==='extraction'?fmt(p.done/1000,1)+' / '+p.total/1000+' kg':p.done+' / '+p.total;
+ const damaged=Object.entries(c.pieces).filter(([,i])=>i.hp<COMPONENTS[i.model].pi);
+ return '<header class="page-head battle-head"><div><h1>'+esc(def.name)+' '+ROMAN[m.difficulty]+'</h1><p>'+esc(def.goal)+'</p></div>'+badge('Turno '+m.turn)+'</header>'+
+ '<section class="panel battle"><div class="battle-stats"><div><span>Azioni</span><strong>'+m.ap+' / '+COMBAT.ap+'</strong></div><div><span>Energia</span><strong>'+fmt(c.energy,1)+'</strong></div><div><span>Calore</span><strong class="'+(c.heat>=.7?'warn':'')+'">'+fmt(c.heat*100)+'%</strong></div><div><span>Obiettivo</span><strong>'+shown+'</strong></div></div>'+
+ renderBoard(m)+
+ '<p class="tiny muted legend">P armatura · ⌂ uscita'+(m.objects.length?' · ◆ obiettivo · ★ facoltativo':'')+(alive?' · nemici: '+seen.length+' visibili su '+alive:'')+'</p>'+
+ '<div class="battle-actions">'+(label?iconButton('interact',label,'primary',m.ap<1||c.energy<COMBAT.interactEnergy?'disabled':''):'')+(m.pos===m.exit&&(m.turn>1||m.ap<COMBAT.ap)?iconButton('leave-mission',m.id!=='combat'&&p.share>=1?'Concludi la missione':'Ritirati',m.id!=='combat'&&p.share>=1?'primary':''):'')+
+ iconButton('defend',m.defending?'In difesa':'Difesa · 1 PA','',m.defending||m.ap<1?'disabled':'')+iconButton('end-turn','Fine turno',m.ap<1?'primary':'')+'</div>'+
+ seen.map(([e,i])=>{const max=M.enemyMax(e.family,m.difficulty),locked=M.attackBlock(state,i);return '<div class="enemy-row"><div class="slot-head"><h3>'+ENEMIES[e.family].mark+' · '+esc(ENEMIES[e.family].name)+'</h3><span class="tiny muted">a '+M.distance(m.pos,e.cell)+(M.distance(m.pos,e.cell)===1?' casella':' caselle')+'</span></div><div class="zones">'+Object.entries(ENEMY_ZONES).map(([z,[name]])=>'<div><span class="tiny">'+name+' '+e.hp[z]+'</span>'+meter(e.hp[z]/max[z]*100,'amber')+'</div>').join('')+'</div>'+
+ (locked?'<p class="tiny muted">'+esc(locked)+'</p>':'<div class="battle-actions">'+iconButton('attack','Attacca · '+fmt(M.hitChance(m,e,'')*100)+'%','primary','data-id="'+i+'"')+Object.entries(ENEMY_ZONES).filter(([z])=>e.hp[z]>0).map(([z,[name]])=>iconButton('attack',name+' · '+fmt(M.hitChance(m,e,z)*100)+'%','small','data-id="'+i+'" data-zone="'+z+'"')).join('')+'</div>')+'</div>';}).join('')+'</section>'+
+ '<section class="panel">'+sectionHead('Eventi')+m.log.slice(0,6).map(x=>'<div class="log-entry">'+esc(x)+'</div>').join('')+'</section>'+
+ '<section class="panel">'+sectionHead('Stato armatura','<span class="meta">'+fmt(c.stats.hp)+' / '+fmt(c.stats.pi)+' PI</span>')+(damaged.length?'<div class="slots">'+damaged.map(([slot,i])=>'<div class="slot-row"><div class="slot-head"><span>'+esc(SLOTS[slot])+'</span><span class="tiny mono">'+i.hp+' / '+COMPONENTS[i.model].pi+'</span></div>'+meter(pct(i),rowClass(i))+'</div>').join('')+'</div>':'<p class="tiny muted">Nessun danno.</p>')+
+ '<div class="price" style="margin:12px 0"><span>Batteria '+fmt(m.charge,1)+' / '+fmt(c.stats.capacity,1)+'</span><span>Movimento '+fmt(c.moveCost,1)+' energia</span><span>Bottino '+kg(c.cargo)+'</span></div>'+
+ '<p class="tiny muted" style="margin-bottom:12px">Facoltativo (+20%): '+esc(def.bonus)+'</p>'+iconButton('ask-abandon','Recupero d’emergenza','small danger')+'</section>';
+}
+function renderReport(){
+ const m=state.mission,r=m.result,def=MISSIONS[m.id],title={won:'Missione completata',lost:'Missione persa',retreated:'Ritirata'}[m.status],damaged=E.damagedItems(state,A.armourOf(state,m.armour));
+ const loot=Object.entries(m.cargo).filter(([,n])=>n>0);
+ return head(title,def.name+' '+ROMAN[m.difficulty]+' · '+m.turn+(m.turn===1?' turno':' turni'))+'<section class="panel">'+(r.reason?'<p class="warn" style="margin-bottom:10px">'+esc(r.reason)+'.</p>':'')+
+ '<div class="reward-row"><span>Crediti</span><strong>+'+fmt(r.credits)+'</strong></div><div class="reward-row"><span>Dati scientifici</span><strong>+'+fmt(r.data)+'</strong></div>'+
+ loot.map(([id,n])=>'<div class="reward-row"><span>'+esc(MATERIALS[id].name)+'</span><strong>+'+kg(n)+'</strong></div>').join('')+
+ (r.component?'<div class="reward-row"><span>Componente recuperato</span><strong>'+esc(COMPONENTS[r.component].name)+'</strong></div>':'')+
+ '<div class="reward-row"><span>Obiettivo facoltativo</span>'+badge(r.side?'Completato · +20%':'Non completato',r.side?'good':'')+'</div>'+
+ (m.status==='lost'?'<p class="tiny muted" style="margin-top:10px">L’armatura è rientrata con il recupero d’emergenza. Il bottino è perso, i componenti si possono riparare.</p>':'')+
+ '<div class="form-actions" style="margin-top:14px">'+iconButton('close-mission','Continua','primary')+(damaged.length?iconButton('close-repair','Ripara tutto ('+damaged.length+')','','data-id="'+m.armour+'"'):'')+'</div></section>';
 }
 function renderWarehouse(){
  const limit=E.storageLimit(state),used=E.storageUsed(state),reserved=E.reservedOutput(state);
@@ -176,14 +336,14 @@ function renderWarehouse(){
  '<div id="inventory-list">'+items.map(([id,m])=>'<div class="inventory-row"><div>'+esc(m.name)+' <span class="tiny muted">'+esc(m.type)+'</span></div><strong data-stock="'+id+'">'+kg(stock(id))+'</strong></div>').join('')+(items.length?'':'<p class="empty">Nessuna risorsa in questa categoria.</p>')+'</div>'+
  (E.storedParts(state)?'<p class="tiny muted" style="margin-top:10px">Componenti non installati: '+kg(E.storedParts(state))+'</p>':'')+
  (Object.keys(state.deliveries).length?'<p class="tiny warn">Materiali in consegna in attesa di spazio: '+kg(Object.values(state.deliveries).reduce((a,b)=>a+b,0))+'</p>':'')+'</section>'+
- '<section class="panel">'+sectionHead('Mercato')+'<form class="market-form" data-form="trade"><label class="tiny muted" for="market-material">Materiale</label><select name="item" id="market-material">'+tradeItems.map(([id,m])=>'<option value="'+id+'">'+esc(m.name)+'</option>').join('')+'</select><div class="form-actions"><label for="market-quantity" class="tiny muted">Quantità (kg)</label><input id="market-quantity" name="qty" type="number" value="1" min=".001" step=".001" required></div><p class="tiny muted" id="market-quote"></p><div class="form-actions"><button type="submit" class="primary" value="buy">Acquista</button><button type="submit" value="sell">Vendi</button></div></form></section>';
+ '<section class="panel" id="market">'+sectionHead('Mercato')+'<form class="market-form" data-form="trade"><label class="tiny muted" for="market-material">Materiale</label><select name="item" id="market-material">'+tradeItems.map(([id,m])=>'<option value="'+id+'">'+esc(m.name)+'</option>').join('')+'</select><div class="form-actions"><label for="market-quantity" class="tiny muted">Quantità (kg)</label><input id="market-quantity" name="qty" type="number" value="1" min=".001" step=".001" required></div><p class="tiny muted" id="market-quote"></p><div class="form-actions"><button type="submit" class="primary" value="buy">Acquista</button><button type="submit" value="sell">Vendi</button></div></form></section>';
 }
 function renderOperations(){
  const running=state.jobs.filter(j=>j.status==='running'),queued=state.jobs.filter(j=>j.status==='queued');
  $('operations').innerHTML=(mobileLayout.matches?'<div class="drawer-grip" aria-hidden="true"></div><div class="operations-head"><h2 id="operations-title">Operazioni</h2><button class="operations-close small" type="button" data-action="close-operations">Chiudi</button></div>':'')+'<section class="panel">'+sectionHead('Lavori','<span class="meta">'+running.length+' attive</span>')+
  (!state.jobs.length?'<p class="empty">Nessun lavoro in corso.</p>':'')+
- (running.length?'<div class="queue-section"><h3>In corso</h3>'+running.map(j=>'<article class="job" data-job-uid="'+j.uid+'"><div class="job-name">'+esc(E.jobName(j))+'</div><div data-job-progress>'+meter((state.now-j.startedAt)/(j.endsAt-j.startedAt)*100)+'</div><div class="job-meta"><span>'+esc(j.kind==='research'?'Ricerca':j.kind==='part'?'Componente':j.kind==='process'?'Produzione':'Cantiere')+'</span><strong data-job-time>'+duration(j.endsAt-state.now)+'</strong></div></article>').join('')+'</div>':'')+
- (queued.length?'<div class="queue-section"><h3>In coda ('+queued.length+')</h3>'+queued.map(j=>'<article class="job" data-job-uid="'+j.uid+'"><div class="job-name">'+esc(E.jobName(j))+'</div><div class="wait" data-job-wait>'+esc(E.jobBlock(state,j))+'</div><div class="job-footer"><span class="tiny muted">'+duration(j.spec.duration)+'</span>'+iconButton('cancel','Rimuovi','small','data-uid="'+j.uid+'"')+'</div></article>').join('')+'</div>':'')+'</section>'+
+ (running.length?'<div class="queue-section"><h3>In corso</h3>'+running.map(j=>'<article class="job" data-job-uid="'+j.uid+'"><div class="job-name">'+esc(E.jobName(j,state))+'</div><div data-job-progress>'+meter((state.now-j.startedAt)/(j.endsAt-j.startedAt)*100)+'</div><div class="job-meta"><span>'+esc(j.kind==='research'?'Ricerca':j.kind==='part'?'Componente':j.kind==='repair'?'Riparazione':j.kind==='process'?'Produzione':'Cantiere')+'</span><strong data-job-time>'+duration(j.endsAt-state.now)+'</strong></div></article>').join('')+'</div>':'')+
+ (queued.length?'<div class="queue-section"><h3>In coda ('+queued.length+')</h3>'+queued.map(j=>'<article class="job" data-job-uid="'+j.uid+'"><div class="job-name">'+esc(E.jobName(j,state))+'</div><div class="wait" data-job-wait>'+esc(E.jobBlock(state,j))+'</div><div class="job-footer"><span class="tiny muted">'+duration(j.spec.duration)+'</span>'+iconButton('cancel','Rimuovi','small','data-uid="'+j.uid+'"')+'</div></article>').join('')+'</div>':'')+'</section>'+
  '<section class="panel">'+sectionHead('Registro attività')+state.log.slice(0,6).map(x=>'<div class="log-entry"><span class="log-time">+'+duration(x.at-state.startedAt)+'</span>'+esc(x.message)+'</div>').join('')+'</section>';
 }
 function renderActivity(){
@@ -194,7 +354,7 @@ function renderActivity(){
  button.setAttribute('aria-expanded',String(opsOpen));
 }
 function setBehindOperations(inert){
- for(const el of [document.querySelector('.topbar'),$('nav'),$('resources'),$('view')])if(el)el.inert=inert;
+ for(const el of [document.querySelector('.topbar'),$('nav'),$('resources'),$('storage-alert'),$('view')])if(el)el.inert=inert;
 }
 function openOperations(){
  if(!mobileLayout.matches)return;
@@ -241,14 +401,22 @@ function showSettings(){
  else info.textContent='Su iPhone, apri la pagina in Safari e usa Condividi → Aggiungi alla schermata Home. Il salvataggio resta su questo dispositivo.';
  button.hidden=!deferredInstall||standalone();
  $('settings-version').textContent='Versione '+VERSION;
+ $('export-copy-button').hidden=!latestCopy();
  const d=$('settings-dialog');if(!d.open)d.showModal();
 }
+function latestCopy(){try{return E.savedCopies(storage,SAVE)[0]||null;}catch{return null;}}
 function exportSave(){
- save();const blob=new Blob([E.serialize(state)],{type:'application/json'});
+ save();download(E.serialize(state),'prometheus-');toast('Backup creato.');
+}
+function exportCopy(){
+ const name=latestCopy();if(!name)return;
+ download(storage.getItem(name),'prometheus-copia-');toast('Copia esportata.');
+}
+function download(text,prefix){
+ const blob=new Blob([text],{type:'application/json'});
  const url=URL.createObjectURL(blob),a=document.createElement('a');
- a.href=url;a.download='prometheus-'+new Date().toISOString().slice(0,10)+'.json';
+ a.href=url;a.download=prefix+new Date().toISOString().slice(0,10)+'.json';
  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
- toast('Backup creato.');
 }
 async function readImport(file){
  if(!file)return;
@@ -295,7 +463,7 @@ document.addEventListener('keydown',event=>{
  }
 });
 function signature(){
- return JSON.stringify([state.buildings,state.departments,state.researched,state.parts,state.assembled,state.rewards,state.jobs.map(j=>[j.uid,j.status]),state.autoTargets,Object.keys(state.stock).filter(k=>state.stock[k]>0),state.deliveries]);
+ return JSON.stringify([state.buildings,state.departments,state.researched,state.items,state.armours,state.mission&&[state.mission.rev,state.mission.status],state.missionsDone,state.rewards,state.jobs.map(j=>[j.uid,j.status]),state.autoTargets,Object.keys(state.stock).filter(k=>state.stock[k]>0),state.deliveries,!!E.storageAlert(state)?.full]);
 }
 function marketQuote(){
  const item=$('market-material'),qty=$('market-quantity'),el=$('market-quote');if(!item||!qty||!el)return;
@@ -303,13 +471,17 @@ function marketQuote(){
  el.textContent='Acquisto: '+(buy.locked?'non disponibile':fmt(buy.total)+' cr')+'  ·  Vendita: '+(sell.locked?'non disponibile':fmt(sell.total)+' cr')+'  ·  Scorta: '+kg(stock(item.value));
 }
 function render(force=false){
- renderResources();renderActivity();refreshOperations();
+ document.body?.classList?.toggle('in-mission',page==='missions'&&state.mission?.status==='active');
+ renderResources();renderStorageAlert();renderActivity();refreshOperations();
  const sig=signature(),editing=document.activeElement?.matches('#view input, #view select');
  if(force||sig!==lastSignature&&!editing){
-  const futureOpen=!!$('future-structures')?.open;
+  const futureOpen=!!$('future-structures')?.open,partsOpen=!!$('armour-parts')?.open,focus=document.activeElement?.closest?.('#view button')?.dataset;
   renderNav();
-  $('view').innerHTML=({hub:renderHub,research:renderResearch,production:renderProduction,hangar:renderHangar,warehouse:renderWarehouse}[page]||renderHub)();
+  $('view').innerHTML=({hub:renderHub,research:renderResearch,production:renderProduction,hangar:renderHangar,missions:renderMissions,warehouse:renderWarehouse}[page]||renderHub)();
   if(futureOpen&&$('future-structures'))$('future-structures').open=true;
+  if(partsOpen&&$('armour-parts'))$('armour-parts').open=true;
+  // Keyboard players keep their place on the map and on the action buttons.
+  if(focus?.action)Array.from($('view').querySelectorAll?.('button[data-action="'+focus.action+'"]')||[]).find(b=>b.dataset.id===focus.id&&b.dataset.zone===focus.zone&&b.dataset.cell===focus.cell)?.focus({preventScroll:true});
   lastSignature=sig;
  }
  if(page==='hub')refreshHubTimers();
@@ -323,7 +495,7 @@ function render(force=false){
  }
 }
 function navigate(id){
- if(!['hub','research','production','hangar','warehouse'].includes(id))return;
+ if(!['hub','research','production','hangar','missions','warehouse'].includes(id))return;
  page=id;location.hash=id;render(true);window.scrollTo({top:0,behavior:'instant'});
 }
 document.addEventListener('click',event=>{
@@ -331,11 +503,28 @@ document.addEventListener('click',event=>{
  const a=button.dataset;
  E.advance(state,Date.now());
  if(a.action==='nav')return navigate(a.page);
+ if(a.action==='market-link')return openMarket(a.item);
  if(a.action==='prod-tab'){prodTab=a.tab;render(true);return;}
  if(a.action==='production-link'){prodTab=a.tab;navigate('production');return;}
  if(a.action==='enqueue')return result(E.enqueue(state,a.kind,a.id));
  if(a.action==='prototype')return result(E.queuePrototype(state));
- if(a.action==='assemble')return result(E.assemblePrototype(state));
+ if(a.action==='assemble'){const r=E.assembleArmour(state);if(r.ok)armourId=state.armours.at(-1).uid;return result(r);}
+ if(a.action==='ordinary')return result(E.queueOrdinary(state));
+ if(a.action==='parts-tab'){partsTab=a.tab;render(true);return;}
+ if(a.action==='install'){const r=E.installItem(state,currentArmour()?.uid,Number(a.id));preview=null;return result(r);}
+ if(a.action==='repair-all')return result(E.repairAll(state,Number(a.id)));
+ if(a.action==='sell-item')return result(E.sellItem(state,Number(a.id)));
+ if(a.action==='start-mission'){const r=M.startMission(state,a.id,Number(a.difficulty),currentArmour()?.uid);play(r);if(r.ok)window.scrollTo({top:0,behavior:'instant'});return;}
+ if(a.action==='move')return play(M.move(state,Number(a.cell)));
+ if(a.action==='attack')return play(M.attack(state,Number(a.id),a.zone||''));
+ if(a.action==='interact')return play(M.interact(state));
+ if(a.action==='defend')return play(M.defend(state));
+ if(a.action==='end-turn')return play(M.endTurn(state));
+ if(a.action==='leave-mission')return play(M.leave(state));
+ if(a.action==='ask-abandon')return $('abandon-dialog').showModal();
+ if(a.action==='close-abandon')return $('abandon-dialog').close();
+ if(a.action==='abandon'){$('abandon-dialog').close();return play(M.abandon(state));}
+ if(a.action==='close-mission'||a.action==='close-repair'){const r=M.closeMission(state);if(a.action==='close-repair')return result(E.repairAll(state,Number(a.id)));if(r.ok){save();render(true);}return;}
  if(a.action==='cancel')return result(E.cancelJob(state,Number(a.uid)));
  if(a.action==='stop-auto')return result(E.setAutoTarget(state,a.id,0));
  if(a.action==='open-operations')return openOperations();
@@ -343,6 +532,7 @@ document.addEventListener('click',event=>{
  if(a.action==='open-settings')return showSettings();
  if(a.action==='close-settings')return $('settings-dialog').close();
  if(a.action==='export-save')return exportSave();
+ if(a.action==='export-copy')return exportCopy();
  if(a.action==='install-app')return installApp();
  if(a.action==='cancel-import'){pendingImport=null;return $('import-dialog').close();}
  if(a.action==='confirm-import')return importSave();
@@ -356,6 +546,7 @@ document.addEventListener('submit',event=>{
  if(a.form==='allocation')return result(E.setAllocation(state,a.id,Object.fromEntries(Object.entries(values).map(([k,v])=>[k,Number(v)]))));
  if(a.form==='process')return result(E.enqueue(state,'process',a.id,qty));
  if(a.form==='target')return result(E.setAutoTarget(state,a.id,Math.round(Number(values.target)*1000)));
+ if(a.form==='rename')return result(E.renameArmour(state,Number(a.id),values.name));
  if(a.form==='trade')return result(E.trade(state,values.item,qty,event.submitter?.value!=='sell'));
 });
 document.addEventListener('change',event=>{
@@ -363,6 +554,8 @@ document.addEventListener('change',event=>{
  if(el.id==='research-filter'){researchFilter=el.value;render(true);}
  if(el.id==='branch-filter'){branchFilter=el.value;render(true);}
  if(el.id==='warehouse-filter'){warehouseFilter=el.value;render(true);}
+ if(el.id==='armour-select'){armourId=Number(el.value);preview=null;render(true);}
+ if(el.matches?.('[data-slot-select]')){preview=Number(el.value)||null;render(true);}
  if(el.id==='market-material')marketQuote();
  if(el.id==='import-save')readImport(el.files?.[0]);
 });
@@ -375,10 +568,11 @@ document.addEventListener('input',event=>{
   if(span)span.textContent=q.locked?q.locked:fmt(q.cost.credits)+' cr · '+duration(q.duration);
  }
 });
-window.addEventListener('hashchange',()=>{const id=location.hash.slice(1);if(id!==page&&navItems.some(([p])=>p===id&&!['missions','pilot'].includes(id))){page=id;render(true);}});
+window.addEventListener('hashchange',()=>{const id=location.hash.slice(1);if(id!==page&&navItems.some(([p])=>p===id&&id!=='pilot')){page=id;render(true);}});
 window.addEventListener('pagehide',()=>{E.advance(state,Date.now());save();});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){E.advance(state,Date.now());render(true);save();}else{E.advance(state,Date.now());save();}});
-const initialPage=location.hash.slice(1);if(['hub','research','production','hangar','warehouse'].includes(initialPage))page=initialPage;
+const initialPage=location.hash.slice(1);if(['hub','research','production','hangar','missions','warehouse'].includes(initialPage))page=initialPage;
 render(true);save();setupOffline();
-if(state.now-previousNow>60000)toast('Progressione offline aggiornata: '+duration(state.now-previousNow)+'.');
+if(unreadable)toast(slot.protect?'Salvataggio precedente non leggibile: non è stato toccato, ma la nuova partita non viene salvata.':'Salvataggio precedente non leggibile: ne è stata conservata una copia, esportabile dalle Impostazioni.',true);
+else if(state.now-previousNow>60000)toast('Progressione offline aggiornata: '+duration(state.now-previousNow)+'.');
 setInterval(()=>{try{E.advance(state,Date.now());render();save();}catch(e){console.error(e);toast('Errore di simulazione. Ricarica il salvataggio.',true);}},1000);

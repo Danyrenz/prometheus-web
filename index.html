@@ -34,6 +34,7 @@
     <aside class="nav" aria-label="Navigazione principale" id="nav"></aside>
     <main>
       <section id="resources" class="resources" aria-label="Risorse"></section>
+      <div id="storage-alert" class="storage-alert" role="status" hidden></div>
       <div class="workspace">
         <section id="view" class="view" aria-live="off"></section>
         <aside id="operations" class="operations" aria-label="Lavori in corso"></aside>
@@ -48,6 +49,7 @@
     <div class="settings-actions">
       <button id="install-button" type="button" class="primary" data-action="install-app" hidden>Installa Prometheus</button>
       <button type="button" data-action="export-save">Esporta salvataggio</button>
+      <button id="export-copy-button" type="button" data-action="export-copy" hidden>Esporta copia non leggibile</button>
       <label class="file-button" for="import-save">Importa salvataggio</label>
       <input id="import-save" type="file" accept=".json,application/json" hidden>
       <button type="button" class="danger" data-action="ask-reset">Nuova partita</button>
@@ -63,6 +65,11 @@
     <h2>Nuova partita?</h2>
     <p>Il salvataggio locale corrente sarà cancellato. Questa operazione non può essere annullata.</p>
     <div class="dialog-actions"><button data-action="close-reset">Annulla</button><button class="danger" data-action="reset">Ricomincia</button></div>
+  </dialog>
+  <dialog id="abandon-dialog" aria-labelledby="abandon-title">
+    <h2 id="abandon-title">Chiedere il recupero d’emergenza?</h2>
+    <p>La missione è persa e il bottino raccolto va perduto. L’armatura rientra e resta riparabile.</p>
+    <div class="dialog-actions"><button data-action="close-abandon">Annulla</button><button class="danger" data-action="abandon">Abbandona</button></div>
   </dialog>
   <noscript>Per avviare PROMETHEUS è necessario JavaScript.</noscript>
 </body>

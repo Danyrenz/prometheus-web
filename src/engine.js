@@ -1,4 +1,6 @@
-import {BUILDINGS,BUILD_OVERRIDES,DEPARTMENTS,HUB_UPGRADES,MATERIALS,MAX_HUB,INITIAL,RESEARCH,RESEARCH_COST,RECIPES,PROTOTYPE,REWARDS,STORAGE_CAPACITY,MARKET_STARTER} from './data.js';
+import {BUILDINGS,BUILD_OVERRIDES,DEPARTMENTS,HUB_UPGRADES,MATERIALS,MAX_HUB,INITIAL,RESEARCH,RESEARCH_COST,RECIPES,PROTOTYPE,ORDINARY,COMPONENTS,SLOTS,HANGAR_SLOTS,MISSIONS,MISSION_HUB,REWARDS,STORAGE_CAPACITY,MARKET_STARTER} from './data.js';
+import * as A from './armour.js';
+import * as M from './missions.js';
 const sum=xs=>xs.reduce((a,b)=>a+b,0);
 const amount=(s,id)=>s.stock[id]||0;
 const researchDone=(s,id)=>!!s.researched[id];
@@ -15,19 +17,36 @@ const fail=message=>({ok:false,message});
 const ok=(message,extra={})=>({ok:true,message,...extra});
 const hub=s=>s.buildings.command;
 const jobKey=j=>j.kind+':'+j.id;
+const NAME_LIMIT=30;
+const FIRST_ARMOUR='Prototipo 01';
 const log=(s,message)=>{s.log.unshift({at:s.now,message});s.log=s.log.slice(0,32);};
 export function createGame(now=Date.now()){
- return {schema:1,now,startedAt:now,credits:INITIAL.credits,data:INITIAL.data,stock:{...INITIAL.stock},
+ return {schema:2,now,startedAt:now,credits:INITIAL.credits,data:INITIAL.data,stock:{...INITIAL.stock},
  buildings:Object.fromEntries(Object.entries(BUILDINGS).map(([id,b])=>[id,b.initial])),
  departments:Object.fromEntries(Object.keys(DEPARTMENTS).map(id=>[id,0])),
  allocation:{metal:{ironOre:75,copperOre:25},mineral:{coal:100},energetic:{lithiumOre:100},deep:{},exotic:{},strategic:{}},
- mineCarry:{},researched:{},parts:{},assembled:false,rewards:{},deliveries:{},autoTargets:{},
+ mineCarry:{},researched:{},items:[],nextItem:1,armours:[],nextArmour:1,mission:null,missionsDone:{},seed:Math.floor(now)>>>0,rewards:{},deliveries:{},autoTargets:{},
  jobs:[],nextJob:1,log:[{at:now,message:'Nuova partita: Centro di comando operativo.'}]};
 }
 export function serialize(s){return JSON.stringify(s);}
+// Structures present in every 0.1.1 save. Do not extend this list: a structure added later
+// is filled in by migrate(), while one of these missing means the save is damaged.
+const ORIGINAL_BUILDINGS=['command','power','hangar','warehouse','assembly','dataCenter','furnace','mine','structural','maintenance','energyLab','logistics','robotics','recycling'];
+function migrate(s){
+ const added=Object.keys(BUILDINGS).filter(id=>!ORIGINAL_BUILDINGS.includes(id)&&!Object.hasOwn(s.buildings,id));
+ return added.length?{...s,buildings:{...s.buildings,...Object.fromEntries(added.map(id=>[id,BUILDINGS[id].initial]))}}:s;
+}
+// Schema 1 (up to 0.1.4) had one flag per rudimentary component and one for the assembled prototype.
+function fromSchema1(s){
+ const flags=o=>o!==null&&typeof o==='object'&&!Array.isArray(o)&&Object.entries(o).every(([id,n])=>Object.hasOwn(PROTOTYPE,id)&&n===true);
+ if(!flags(s.parts)||typeof s.assembled!=='boolean'||s.assembled&&Object.keys(PROTOTYPE).some(id=>!s.parts[id]))return null;
+ const {parts,assembled,...rest}=s,items=Object.keys(PROTOTYPE).filter(id=>parts[id]).map((model,i)=>({uid:i+1,model,hp:PROTOTYPE[model].pi}));
+ const armours=assembled?[{uid:1,name:FIRST_ARMOUR,parts:Object.fromEntries(items.map(i=>[COMPONENTS[i.model].slot,i.uid]))}]:[];
+ return {...rest,schema:2,items,nextItem:items.length+1,armours,nextArmour:armours.length+1,mission:null,missionsDone:{},seed:Math.floor(s.now)>>>0};
+}
 export function restore(raw){
  try{
-  const s=typeof raw==='string'?JSON.parse(raw):raw;
+  let s=typeof raw==='string'?JSON.parse(raw):raw;
   const record=o=>o!==null&&typeof o==='object'&&!Array.isArray(o);
   const nat=n=>Number.isSafeInteger(n)&&n>=0;
   const positive=n=>nat(n)&&n>0;
@@ -36,14 +55,19 @@ export function restore(raw){
   const completeMap=(o,catalog,check)=>known(o,catalog,check)&&Object.keys(catalog).every(id=>Object.hasOwn(o,id));
   const quantities=o=>known(o,MATERIALS,nat);
   const flags=(o,catalog)=>known(o,catalog,n=>n===true);
-  if(!record(s)||s.schema!==1||!time(s.now)||!time(s.startedAt)||s.startedAt>s.now||!nat(s.credits)||!nat(s.data))return null;
+  if(!record(s)||![1,2].includes(s.schema)||!time(s.now)||!time(s.startedAt)||s.startedAt>s.now||!nat(s.credits)||!nat(s.data))return null;
+  if(!record(s.buildings))return null;
+  s=migrate(s);
+  if(s.schema===1)s=fromSchema1(s);
+  if(!s)return null;
   if(!completeMap(s.buildings,BUILDINGS,(n,id)=>nat(n)&&n>=BUILDINGS[id].initial&&n<=BUILDINGS[id].levels.length)||hub(s)>MAX_HUB)return null;
   if(!completeMap(s.departments,DEPARTMENTS,n=>nat(n)&&n<=2))return null;
   if(!completeMap(s.allocation,DEPARTMENTS,(alloc,id)=>record(alloc)&&Object.entries(alloc).every(([material,n])=>DEPARTMENTS[id].resources.includes(material)&&nat(n)&&n<=100)&&(Object.keys(alloc).length===0||sum(Object.values(alloc))===100)))return null;
-  if(!quantities(s.stock)||!quantities(s.deliveries)||!known(s.mineCarry,MATERIALS,n=>time(n)&&n<=1)||!flags(s.researched,RESEARCH)||!flags(s.parts,PROTOTYPE)||!flags(s.rewards,REWARDS))return null;
-  if(typeof s.assembled!=='boolean'||s.assembled&&Object.keys(PROTOTYPE).some(id=>!s.parts[id]))return null;
+  if(!quantities(s.stock)||!quantities(s.deliveries)||!known(s.mineCarry,MATERIALS,n=>time(n)&&n<=1)||!flags(s.researched,RESEARCH)||!flags(s.rewards,REWARDS))return null;
+  if(!validArmours(s)||!nat(s.seed)||s.seed>=2**32)return null;
+  if(!record(s.missionsDone)||!Object.entries(s.missionsDone).every(([key,n])=>{const [id,d]=key.split(':');return Object.hasOwn(MISSIONS,id)&&Object.hasOwn(MISSION_HUB,d)&&positive(n);})||!M.validMission(s))return null;
   if(!known(s.autoTargets,RECIPES,positive)||!positive(s.nextJob)||!Array.isArray(s.log)||!s.log.every(x=>record(x)&&time(x.at)&&typeof x.message==='string')||!Array.isArray(s.jobs))return null;
-  const catalogs={build:BUILDINGS,department:DEPARTMENTS,research:RESEARCH,process:RECIPES,part:PROTOTYPE};
+  const catalogs={build:BUILDINGS,department:DEPARTMENTS,research:RESEARCH,process:RECIPES,part:COMPONENTS,repair:Object.fromEntries(s.items.map(i=>[i.uid,i]))};
   const uids=new Set();
   for(const j of s.jobs){
    if(!record(j)||!Object.hasOwn(catalogs,j.kind)||!Object.hasOwn(catalogs[j.kind],j.id)||!['queued','running'].includes(j.status)||!positive(j.uid)||j.uid>=s.nextJob||uids.has(j.uid)||!time(j.createdAt)||typeof j.auto!=='boolean')return null;
@@ -58,11 +82,58 @@ export function restore(raw){
   return s;
  }catch{return null;}
 }
+function validArmours(s){
+ const uid=(n,next)=>Number.isSafeInteger(n)&&n>0&&n<next,unique=xs=>new Set(xs).size===xs.length,list=xs=>Array.isArray(xs)&&xs.every(x=>x!==null&&typeof x==='object')&&unique(xs.map(x=>x.uid));
+ if(!list(s.items)||!list(s.armours)||!Number.isSafeInteger(s.nextItem)||!Number.isSafeInteger(s.nextArmour))return false;
+ if(!s.items.every(i=>uid(i.uid,s.nextItem)&&Object.hasOwn(COMPONENTS,i.model)&&Number.isSafeInteger(i.hp)&&i.hp>=0&&i.hp<=COMPONENTS[i.model].pi))return false;
+ const slots=Object.keys(SLOTS),used=[];
+ for(const a of s.armours){
+  if(!uid(a.uid,s.nextArmour)||typeof a.name!=='string'||!a.name||a.name.length>NAME_LIMIT||!a.parts||typeof a.parts!=='object'||Object.keys(a.parts).length!==slots.length)return false;
+  for(const slot of slots){const item=A.itemOf(s,a.parts[slot]);if(!item||COMPONENTS[item.model].slot!==slot)return false;used.push(item.uid);}
+ }
+ return unique(used);
+}
+// Save slot. "protect" means the stored content was not loaded: it must be copied before being replaced.
+const copyPrefix=key=>key+'-copy-';
+export function loadSave(storage,key,now=Date.now()){
+ let raw=null,protect=false;
+ try{raw=storage.getItem(key);}catch{protect=true;}
+ const state=raw===null?null:restore(raw);
+ if(raw!==null&&!state)protect=true;
+ return {state:state||createGame(now),protect};
+}
+export function savedCopies(storage,key){
+ const prefix=copyPrefix(key),names=[];
+ for(let i=0;i<storage.length;i++){const name=storage.key(i);if(name.startsWith(prefix))names.push(name);}
+ return names.sort((a,b)=>Number(b.slice(prefix.length))-Number(a.slice(prefix.length)));
+}
+function keepCopy(storage,key,raw,now){
+ if(savedCopies(storage,key).some(name=>storage.getItem(name)===raw))return;
+ let stamp=now;while(storage.getItem(copyPrefix(key)+stamp)!==null)stamp++;
+ storage.setItem(copyPrefix(key)+stamp,raw);
+ if(storage.getItem(copyPrefix(key)+stamp)!==raw)throw Error('Copia del salvataggio non riuscita.');
+}
+// Throws, leaving the stored save untouched, if a required copy cannot be made.
+export function writeSave(storage,key,state,slot,now=Date.now()){
+ if(slot.protect){const raw=storage.getItem(key);if(raw!==null)keepCopy(storage,key,raw,now);}
+ storage.setItem(key,serialize(state));
+ slot.protect=false;
+}
 export const storageLimit=s=>STORAGE_CAPACITY[s.buildings.warehouse]||0;
-export const storedParts=s=>s.assembled?0:sum(Object.keys(s.parts).filter(id=>s.parts[id]&&PROTOTYPE[id]).map(id=>PROTOTYPE[id].weight));
+export const spareItems=s=>{const used=new Set(s.armours.flatMap(a=>Object.values(a.parts)));return s.items.filter(i=>!used.has(i.uid));};
+export const storedParts=s=>sum(spareItems(s).map(i=>COMPONENTS[i.model].weight));
+export const ownsModel=(s,model)=>s.items.some(i=>i.model===model);
 export const storageUsed=s=>sum(Object.values(s.stock))+storedParts(s);
 export const reservedOutput=s=>sum(s.jobs.filter(active).map(j=>j.spec.outputWeight||0));
 export const freeStorage=s=>Math.max(0,storageLimit(s)-storageUsed(s)-reservedOutput(s));
+
+export function storageAlert(s){
+ const rate=sum(Object.values(miningRates(s))),limit=storageLimit(s),free=freeStorage(s);
+ if(!rate||free>limit*.1)return null;
+ const top=Object.entries(s.stock).filter(([,n])=>n>0).sort((a,b)=>b[1]-a[1]);
+ return {full:free<=0,hoursLeft:free/1000/rate,top:top.slice(0,3).map(([id,n])=>({id,amount:n})),
+ sell:top.find(([id])=>MATERIALS[id].type==='Grezzo')?.[0]||null};
+}
 
 export function power(s, projected=false){
  const levels={...s.buildings}, dep={...s.departments};
@@ -199,8 +270,21 @@ export function describeRecipe(s,id,quantity){
  output:{[r.output]:out},outputWeight:out,quantity};
 }
 export function describePart(s,id){
- const p=PROTOTYPE[id];if(!p)return {locked:'Componente sconosciuto.'};
- return {locked:s.assembled||s.parts[id]?'Componente già prodotto.':'',cost:costs(p.credits,p.materials),duration:Math.round(5000*timeFactor(s.buildings.assembly,1)),outputWeight:p.weight};
+ const p=COMPONENTS[id];if(!p)return {locked:'Componente sconosciuto.'};
+ // One set of rudimentary pieces; ordinary ones can be built again for further armours.
+ const locked=p.unlock?(researchDone(s,p.unlock)?'':'Richiede '+RESEARCH[p.unlock].name+'.'):ownsModel(s,id)?'Componente già prodotto.':'';
+ return {locked,cost:costs(p.credits,p.materials),duration:Math.round(p.seconds*1000*timeFactor(s.buildings.assembly,1)),outputWeight:p.weight};
+}
+export function describeRepair(s,id){
+ const item=A.itemOf(s,Number(id));if(!item)return {locked:'Componente sconosciuto.'};
+ const p=COMPONENTS[item.model],missing=1-item.hp/p.pi,level=s.buildings.maintenance;
+ if(missing<=0)return {locked:'Integrità già piena.'};
+ const holder=A.holderOf(s,item.uid);
+ if(holder&&s.mission?.status==='active'&&s.mission.armour===holder.uid)return {locked:'Armatura in missione.'};
+ if(!level&&p.unlock)return {locked:'Richiede l’Officina di manutenzione.'};
+ const d=Math.max(0,level-1),cost=missing*(1-.05*d);
+ const materials=Object.fromEntries(Object.entries(p.materials).map(([m,n])=>[m,Math.round(n*.2*cost)]).filter(([,n])=>n>0));
+ return {cost:costs(roundUp(p.repairCredits*.3*cost),materials),duration:Math.max(1,roundUp(p.seconds*.4*missing*.75**d))*1000,outputWeight:0};
 }
 function pendingKey(s,kind,id){return s.jobs.some(j=>j.kind===kind&&j.id===id&&pending(j));}
 function specFor(s,kind,id,quantity){
@@ -209,13 +293,15 @@ function specFor(s,kind,id,quantity){
  if(kind==='research')return describeResearch(s,id);
  if(kind==='process')return describeRecipe(s,id,quantity);
  if(kind==='part')return describePart(s,id);
+ if(kind==='repair')return describeRepair(s,id);
  return {locked:'Azione non riconosciuta.'};
 }
-export function jobName(j){
+export function jobName(j,s){
+ if(j.kind==='repair'){const item=s&&A.itemOf(s,Number(j.id));return 'Ripara '+(item?COMPONENTS[item.model].name:'componente');}
  if(j.kind==='research')return RESEARCH[j.id].name;
  if(j.kind==='build')return BUILDINGS[j.id].name+' '+j.spec.level;
  if(j.kind==='department')return 'Reparto '+DEPARTMENTS[j.id].name+' '+j.spec.level;
- if(j.kind==='part')return PROTOTYPE[j.id].name;
+ if(j.kind==='part')return COMPONENTS[j.id].name;
  return RECIPES[j.id].name+' · '+(j.spec.quantity/1000).toLocaleString('it-IT')+' kg';
 }
 export function enqueue(s,kind,id,quantity=null,auto=false){
@@ -227,12 +313,26 @@ export function enqueue(s,kind,id,quantity=null,auto=false){
  return ok(active(j)?'Lavoro avviato.':'Lavoro in coda.',{uid:j.uid});
 }
 export function queuePrototype(s){
- if(s.assembled)return fail('Prototipo già assemblato.');
  let count=0;
- for(const id of Object.keys(PROTOTYPE))if(!s.parts[id]&&!pendingKey(s,'part',id)){
+ for(const id of Object.keys(PROTOTYPE))if(!ownsModel(s,id)&&!pendingKey(s,'part',id)){
   const result=enqueue(s,'part',id);if(result.ok)count++;
  }
  return count?ok(count+' componenti aggiunti alla coda.'):fail('Tutti i componenti sono già prodotti o in coda.');
+}
+export function queueOrdinary(s){
+ let count=0;
+ for(const [id,p] of Object.entries(ORDINARY))if(researchDone(s,p.unlock)&&!ownsModel(s,id)&&!pendingKey(s,'part',id)&&enqueue(s,'part',id).ok)count++;
+ return count?ok(count+' componenti aggiunti alla coda.'):fail('Nessun componente ordinario mancante tra quelli sbloccati.');
+}
+export const damagedItems=(s,armour)=>Object.values(A.piecesOf(s,armour)).filter(i=>i.hp<COMPONENTS[i.model].pi);
+export function repairAll(s,uid){
+ const armour=A.armourOf(s,uid);if(!armour)return fail('Armatura sconosciuta.');
+ let count=0,reason='';
+ for(const item of damagedItems(s,armour)){
+  if(pendingKey(s,'repair',String(item.uid)))continue;
+  const r=enqueue(s,'repair',String(item.uid));if(r.ok)count++;else reason=r.message;
+ }
+ return count?ok(count+(count===1?' riparazione aggiunta':' riparazioni aggiunte')+' alla coda.'):fail(reason||'Nessuna riparazione necessaria.');
 }
 export function cancelJob(s,uid){
  const j=s.jobs.find(x=>x.uid===uid);
@@ -243,9 +343,12 @@ function slots(s,kind){
  if(kind==='research')return s.buildings.dataCenter*2;
  if(kind==='process')return s.buildings.furnace*2;
  if(kind==='part')return s.buildings.assembly;
+ if(kind==='repair')return s.buildings.maintenance*2||s.buildings.assembly;
  return Infinity;
 }
-export function runningCount(s,kind){return s.jobs.filter(j=>active(j)&&j.kind===kind).length;}
+// Without the workshop, repairs share the assembly line slots.
+const sharesLine=(s,kind)=>!s.buildings.maintenance&&(kind==='part'||kind==='repair');
+export function runningCount(s,kind){return s.jobs.filter(j=>active(j)&&(j.kind===kind||sharesLine(s,kind)&&sharesLine(s,j.kind))).length;}
 function costMissing(s,c){
  if(s.credits<c.credits)return 'Crediti insufficienti.';
  if(s.data<c.data)return 'Dati scientifici insufficienti.';
@@ -304,7 +407,8 @@ function complete(s,j){
   if(j.id==='mine')for(const id of Object.keys(s.departments))if(id!=='strategic')s.departments[id]=1;
  }
  if(j.kind==='department')s.departments[j.id]=j.spec.level;
- if(j.kind==='part')s.parts[j.id]=true;
+ if(j.kind==='part')s.items.push({uid:s.nextItem++,model:j.id,hp:COMPONENTS[j.id].pi});
+ if(j.kind==='repair'){const item=A.itemOf(s,Number(j.id));if(item)item.hp=COMPONENTS[item.model].pi;}
  if(j.kind==='process'){
   for(const [id,n] of Object.entries(j.spec.output)){
    const placed=Math.min(n,freeStorage(s));
@@ -312,7 +416,7 @@ function complete(s,j){
    if(n>placed)s.deliveries[id]=(s.deliveries[id]||0)+n-placed;
   }
  }
- log(s,'Completato: '+jobName(j)+'.');
+ log(s,'Completato: '+jobName(j,s)+'.');
  checkMilestones(s);
 }
 function fillAutomatic(s){
@@ -377,10 +481,51 @@ export function setAutoTarget(s,id,target){
  else s.autoTargets[id]=target;
  settle(s);return ok(target?'Scorta obiettivo attivata.':'Produzione automatica disattivata.');
 }
-export function assemblePrototype(s){
- if(s.assembled)return fail('Prototipo già assemblato.');
- if(Object.keys(PROTOTYPE).some(id=>!s.parts[id]))return fail('Occorrono tutti gli 11 componenti.');
- s.assembled=true;log(s,'Prototipo 01 assemblato nell’Hangar.');settle(s);return ok('Prototipo 01 operativo.');
+const repairing=(s,uid)=>pendingKey(s,'repair',String(uid));
+const onMission=(s,armour)=>s.mission?.status==='active'&&s.mission.armour===armour.uid;
+// Best available spare for every slot: ordinary before rudimentary, then the most intact.
+export function spareSet(s){
+ const spare=spareItems(s).filter(i=>!repairing(s,i.uid)&&installable(s,i));
+ return Object.fromEntries(Object.keys(SLOTS).map(slot=>[slot,spare.filter(i=>COMPONENTS[i.model].slot===slot).sort((a,b)=>Number(!!COMPONENTS[b.model].unlock)-Number(!!COMPONENTS[a.model].unlock)||b.hp-a.hp)[0]||null]));
+}
+export const installable=(s,item)=>!COMPONENTS[item.model].unlock||researchDone(s,COMPONENTS[item.model].unlock);
+export const hangarLimit=s=>s.buildings.hangar*HANGAR_SLOTS;
+export function assembleArmour(s){
+ if(s.armours.length>=hangarLimit(s))return fail('Hangar pieno.');
+ const set=spareSet(s);
+ if(Object.values(set).some(i=>!i))return fail('Occorrono tutti gli 11 componenti.');
+ const uid=s.nextArmour++,parts=Object.fromEntries(Object.entries(set).map(([slot,i])=>[slot,i.uid]));
+ const name=Object.values(set).every(i=>!COMPONENTS[i.model].unlock)?FIRST_ARMOUR:'Armatura '+String(uid).padStart(2,'0');
+ s.armours.push({uid,name,parts});
+ log(s,name+' assemblata nell’Hangar.');settle(s);return ok(name+' operativa.');
+}
+export function installItem(s,armourUid,itemUid){
+ const armour=A.armourOf(s,armourUid),item=A.itemOf(s,itemUid);
+ if(!armour||!item)return fail('Componente non disponibile.');
+ if(onMission(s,armour))return fail('Armatura in missione.');
+ if(A.holderOf(s,itemUid))return fail('Componente già installato.');
+ if(repairing(s,itemUid))return fail('Componente in riparazione.');
+ if(!installable(s,item))return fail('Richiede '+RESEARCH[COMPONENTS[item.model].unlock].name+'.');
+ const slot=COMPONENTS[item.model].slot,old=A.itemOf(s,armour.parts[slot]);
+ if(COMPONENTS[old.model].weight-COMPONENTS[item.model].weight>freeStorage(s))return fail('Magazzino pieno.');
+ armour.parts[slot]=itemUid;settle(s);return ok(COMPONENTS[item.model].name+' installato.');
+}
+export function renameArmour(s,uid,name){
+ const armour=A.armourOf(s,uid),clean=String(name||'').trim().slice(0,NAME_LIMIT);
+ if(!armour||!clean)return fail('Nome non valido.');
+ armour.name=clean;return ok('Nome aggiornato.');
+}
+export function itemPrice(item){
+ const p=COMPONENTS[item.model],materials=sum(Object.entries(p.materials).map(([id,n])=>theoreticalPrice(id)*n/1000));
+ return roundDown(.6*(materials+p.repairCredits)*item.hp/p.pi);
+}
+export function sellItem(s,uid){
+ const item=A.itemOf(s,uid);
+ if(!item||A.holderOf(s,uid))return fail('Si possono vendere solo componenti non installati.');
+ if(repairing(s,uid))return fail('Componente in riparazione.');
+ const price=itemPrice(item);if(price<=0)return fail('Il componente è fuori uso e non ha valore di vendita.');
+ s.items=s.items.filter(i=>i!==item);s.credits+=price;settle(s);
+ return ok('Vendita completata: '+price+' crediti.');
 }
 export function theoreticalPrice(id,seen=new Set()){
  const m=MATERIALS[id];if(!m||seen.has(id))return null;
