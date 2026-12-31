@@ -2,6 +2,7 @@ import {BUILDINGS,DEPARTMENTS,RESEARCH,RECIPES,PROTOTYPE,ORDINARY,COMPONENTS,SLO
 import * as A from './armour.js';
 import * as M from './missions.js';
 import * as E from './engine.js';
+import * as B from './base.js';
 const $=id=>document.getElementById(id);
 const SAVE='prometheus-save-v1';
 const fmt=(n,d=0)=>Number(n||0).toLocaleString('it-IT',{maximumFractionDigits:d});
@@ -20,6 +21,7 @@ const unreadable=slot.protect&&!!storage;
 const previousNow=state.now;
 E.advance(state,Date.now());
 let page='hub',prodTab='mine',researchFilter='all',branchFilter='all',warehouseFilter='all';
+let lotId='',mapView=null,dragged=false;
 let armourId=null,partsTab='ordinary',preview=null;
 let lastSignature='',lastOperationsSignature='',toastTimer,opsOpen=false,deferredInstall=null,pendingImport=null;
 const mobileLayout=matchMedia('(max-width: 830px)');
@@ -141,20 +143,58 @@ function buildingCard(id,b){
  (job&&job.status==='running'?'<div class="structure-job" data-structure-job="'+job.uid+'"><div class="goal-job-row"><span>Tempo rimanente</span><strong data-goal-time>'+duration(job.endsAt-state.now)+'</strong></div><div data-goal-meter>'+meter((state.now-job.startedAt)/(job.endsAt-job.startedAt)*100)+'</div></div>':spec.locked?'<p class="tiny muted">'+esc(spec.locked)+'</p>':costLine(spec))+
  (job?'':'<div class="card-foot">'+buttonFor('build',id,spec,level?'Potenzia':'Costruisci')+'</div>')+'</article>';
 }
+// Where each building is used, reachable from its card on the map.
+const LOT_LINKS={mine:['production-link','Apri Miniera','data-tab="mine"'],furnace:['production-link','Apri Raffinazione','data-tab="refine"'],warehouse:['nav','Apri Magazzino','data-page="warehouse"'],hangar:['nav','Apri Hangar','data-page="hangar"'],assembly:['nav','Apri Hangar','data-page="hangar"'],maintenance:['nav','Apri Hangar','data-page="hangar"'],dataCenter:['nav','Apri Ricerca','data-page="research"']};
+function baseLots(){
+ return Object.fromEntries(Object.entries(BUILDINGS).map(([id,b])=>{
+  const level=state.buildings[id]||0,job=state.jobs.find(j=>j.kind==='build'&&j.id===id),running=job?.status==='running';
+  const kind=running?(level?'upgrade':'work'):level?'built':job?'queued':E.describeBuild(state,id).locked?'locked':'ready';
+  const status={upgrade:'In potenziamento',work:'In costruzione',built:job?'In coda':'Operativa',queued:'In coda',locked:'Da sbloccare',ready:'Disponibile'}[kind];
+  return [id,{level,stage:B.stageOf(id,level,state.departments),state:kind,status,name:esc(b.name),...(running?{time:duration(job.endsAt-state.now),uid:job.uid}:{})}];
+ }));
+}
+function lotPanel(){
+ if(!lotId)return '<p class="tiny muted map-hint">Tocca un lotto per vedere stato, costi e tempi.</p>';
+ const link=state.buildings[lotId]&&LOT_LINKS[lotId];
+ return '<section id="lot-panel" class="panel structures-panel lot-panel" aria-label="Struttura selezionata">'+buildingCard(lotId,BUILDINGS[lotId])+'<div class="form-actions">'+(link?iconButton(link[0],link[1],'small',link[2]):'')+iconButton('close-lot','Chiudi scheda','small')+'</div></section>';
+}
 function renderHub(){
  const goal=currentGoal(),level=state.buildings.command;
  const accessible=[],future=[];
  for(const [id,b] of Object.entries(BUILDINGS)){const card=buildingCard(id,b);if(state.buildings[id]||!E.describeBuild(state,id).locked)accessible.push(card);else future.push(card);}
  const parts=Object.keys(PROTOTYPE).filter(id=>E.ownsModel(state,id)).length,wins=Object.values(state.missionsDone).reduce((a,b)=>a+b,0),built=Object.values(state.buildings).filter(Boolean).length;
  return head('Centro di comando','')+
- '<section class="panel hero hub-hero"><div class="hub-scene"><img src="./assets/hub-workshop.webp" alt="" width="900" height="600" fetchpriority="high"><div class="hub-scene-overlay"><div class="scene-status"><span class="scene-dot"></span>Centro operativo</div><div class="hero-top"><div><div class="hub-level"><span>HUB</span>'+level+'</div><p class="tiny">Officina sperimentale · Fase 1</p></div></div><div class="level-track" aria-label="Progressione prima fase: HUB '+level+' su '+MAX_HUB+'">'+Array.from({length:MAX_HUB},(_,i)=>'<span class="'+(i<level?'done':'')+'"></span>').join('')+'</div></div></div>'+
- '<div class="goal"><div class="goal-copy"><span class="tiny positive">PROSSIMO OBIETTIVO</span><h3>'+esc(goal.text)+'</h3><p>'+esc(goal.desc)+'</p>'+goalDetails(goal)+'</div>'+goalAction(goal)+'</div></section>'+
- '<section class="panel structures-panel">'+sectionHead('Strutture','<span class="meta">'+built+' operative</span>')+'<div class="cards">'+accessible.join('')+'</div>'+(future.length?'<details id="future-structures"><summary>Strutture da sbloccare ('+future.length+')</summary><div class="cards">'+future.join('')+'</div></details>':'')+'</section>'+
+ '<section class="panel base-panel"><div class="base-head"><div class="hub-level"><span>HUB</span>'+level+'</div><div class="base-progress"><p class="tiny">Fase 1 · '+built+' strutture</p><div class="level-track" role="img" aria-label="Progressione prima fase: HUB '+level+' su '+MAX_HUB+'">'+Array.from({length:MAX_HUB},(_,i)=>'<span class="'+(i<level?'done':'')+'"></span>').join('')+'</div></div><div class="zoom"><button class="header-button" type="button" data-action="zoom" data-id="in" aria-label="Ingrandisci mappa">+</button><button class="header-button" type="button" data-action="zoom" data-id="out" aria-label="Riduci mappa">−</button></div></div>'+
+ '<div class="base-frame"><div id="base-scroll" class="base-scroll">'+B.baseMap(baseLots(),{selected:lotId,target:goal.kind==='build'?goal.id:'',level})+'</div></div></section>'+
+ lotPanel()+
+ '<section class="panel hero hub-hero"><div class="goal"><div class="goal-copy"><span class="tiny positive">PROSSIMO OBIETTIVO</span><h3>'+esc(goal.text)+'</h3><p>'+esc(goal.desc)+'</p>'+goalDetails(goal)+'</div>'+goalAction(goal)+'</div></section>'+
+ '<section class="panel structures-panel">'+sectionHead('Strutture','<span class="meta">'+built+' operative</span>')+'<details id="structure-list"><summary>Mostra l’elenco completo</summary><div class="cards">'+accessible.join('')+'</div></details>'+(future.length?'<details id="future-structures"><summary>Strutture da sbloccare ('+future.length+')</summary><div class="cards">'+future.join('')+'</div></details>':'')+'</section>'+
  '<section class="panel">'+sectionHead('Dotazione e premi')+'<div class="reward-row"><span>'+(state.armours.length?'Armature: '+state.armours.length:'Prototipo 01 · '+parts+'/11 componenti')+'</span>'+iconButton('nav','Hangar','small','data-page="hangar"')+'</div>'+
  '<div class="reward-row"><span>'+(state.mission?.status==='active'?'Missione in corso':'Missioni completate: '+wins)+'</span>'+iconButton('nav','Missioni','small','data-page="missions"')+'</div>'+
  Object.entries(REWARDS).map(([id,r])=>'<div class="reward-row"><span>'+esc(r.name)+'</span>'+badge(state.rewards[id]?'Ricevuto':'+'+fmt(r.credits)+' cr · +'+r.data+' dati',state.rewards[id]?'good':'')+'</div>').join('')+'</section>';
 }
+// Map view: zoom is the drawing width relative to its own size; the centre is kept across renders.
+const mapBox=()=>document.querySelector('#base-scroll');
+function readMap(){const el=mapBox(),svg=el?.firstElementChild;if(el&&mapView&&svg?.clientWidth)Object.assign(mapView,{x:(el.scrollLeft+el.clientWidth/2)/svg.clientWidth,y:(el.scrollTop+el.clientHeight/2)/svg.clientHeight});}
+function zoomLimits(el){const fit=Math.max(el.clientWidth/B.MAP.width,el.clientHeight/B.MAP.height);return {fit,max:Math.max(1.6,fit*2)};}
+function applyMap(){
+ const el=mapBox();if(!el?.clientWidth)return;
+ const {fit,max}=zoomLimits(el);
+ // On a phone the first view is closer than the whole base, so that names stay readable.
+ mapView||={zoom:Math.max(fit,.64),x:.5,y:.5};
+ mapView.zoom=Math.max(fit,Math.min(max,mapView.zoom));
+ const svg=el.firstElementChild,w=B.MAP.width*mapView.zoom,h=B.MAP.height*mapView.zoom;
+ svg.style.width=w+'px';svg.style.height=h+'px';
+ el.scrollLeft=mapView.x*w-el.clientWidth/2;el.scrollTop=mapView.y*h-el.clientHeight/2;
+}
+function zoomMap(factor){readMap();if(!mapView)return;mapView.zoom*=factor;applyMap();readMap();}
+function selectLot(id){
+ if(dragged||!BUILDINGS[id])return;
+ lotId=lotId===id?'':id;render(true);
+ $('lot-panel')?.scrollIntoView?.({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+}
 function refreshHubTimers(){
+ for(const el of document.querySelectorAll('[data-map-job]')){const job=state.jobs.find(j=>j.uid===Number(el.dataset.mapJob));if(job)el.textContent=duration(job.endsAt-state.now);}
  for(const el of document.querySelectorAll('[data-goal-wait]')){const job=state.jobs.find(j=>j.uid===Number(el.dataset.goalWait));if(job&&job.status==='queued')el.textContent='In coda · '+E.jobBlock(state,job);}
  for(const el of document.querySelectorAll('[data-goal-job],[data-structure-job]')){
   const job=state.jobs.find(j=>j.uid===Number(el.dataset.goalJob||el.dataset.structureJob));
@@ -432,7 +472,7 @@ function importSave(){
  if(!pendingImport)return;
  try{E.advance(pendingImport,Date.now());}
  catch{pendingImport=null;$('import-dialog').close();toast('Impossibile ripristinare il salvataggio.',true);return;}
- state=pendingImport;pendingImport=null;$('import-dialog').close();page='hub';location.hash='hub';lastSignature='';
+ state=pendingImport;pendingImport=null;$('import-dialog').close();page='hub';lotId='';mapView=null;location.hash='hub';lastSignature='';
  save();render(true);toast('Salvataggio ripristinato.');
 }
 window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();deferredInstall=event;if($('settings-dialog').open)showSettings();});
@@ -452,6 +492,8 @@ function setupOffline(){
  }).catch(()=>{/* The online game remains usable without the offline cache. */});
 }
 document.addEventListener('keydown',event=>{
+ const lot=event.target?.closest?.('g[data-action="lot"]');
+ if(lot&&(event.key==='Enter'||event.key===' ')){event.preventDefault();selectLot(lot.dataset.id);return;}
  if(!opsOpen)return;
  if(event.key==='Escape'){event.preventDefault();closeOperations();return;}
  if(event.key==='Tab'){
@@ -475,13 +517,16 @@ function render(force=false){
  renderResources();renderStorageAlert();renderActivity();refreshOperations();
  const sig=signature(),editing=document.activeElement?.matches('#view input, #view select');
  if(force||sig!==lastSignature&&!editing){
-  const futureOpen=!!$('future-structures')?.open,partsOpen=!!$('armour-parts')?.open,focus=document.activeElement?.closest?.('#view button')?.dataset;
+  readMap();
+  const futureOpen=!!$('future-structures')?.open,listOpen=!!$('structure-list')?.open,partsOpen=!!$('armour-parts')?.open,focus=document.activeElement?.closest?.('#view [data-action]')?.dataset;
   renderNav();
   $('view').innerHTML=({hub:renderHub,research:renderResearch,production:renderProduction,hangar:renderHangar,missions:renderMissions,warehouse:renderWarehouse}[page]||renderHub)();
   if(futureOpen&&$('future-structures'))$('future-structures').open=true;
+  if(listOpen&&$('structure-list'))$('structure-list').open=true;
+  applyMap();
   if(partsOpen&&$('armour-parts'))$('armour-parts').open=true;
   // Keyboard players keep their place on the map and on the action buttons.
-  if(focus?.action)Array.from($('view').querySelectorAll?.('button[data-action="'+focus.action+'"]')||[]).find(b=>b.dataset.id===focus.id&&b.dataset.zone===focus.zone&&b.dataset.cell===focus.cell)?.focus({preventScroll:true});
+  if(focus?.action)Array.from($('view').querySelectorAll?.('[data-action="'+focus.action+'"]')||[]).find(b=>b.dataset.id===focus.id&&b.dataset.zone===focus.zone&&b.dataset.cell===focus.cell)?.focus({preventScroll:true});
   lastSignature=sig;
  }
  if(page==='hub')refreshHubTimers();
@@ -499,10 +544,13 @@ function navigate(id){
  page=id;location.hash=id;render(true);window.scrollTo({top:0,behavior:'instant'});
 }
 document.addEventListener('click',event=>{
- const button=event.target.closest('button[data-action]');if(!button||button.disabled)return;
+ const button=event.target.closest('button[data-action],g[data-action]');if(!button||button.disabled)return;
  const a=button.dataset;
  E.advance(state,Date.now());
  if(a.action==='nav')return navigate(a.page);
+ if(a.action==='lot')return selectLot(a.id);
+ if(a.action==='close-lot'){lotId='';render(true);return;}
+ if(a.action==='zoom')return zoomMap(a.id==='in'?1.3:1/1.3);
  if(a.action==='market-link')return openMarket(a.item);
  if(a.action==='prod-tab'){prodTab=a.tab;render(true);return;}
  if(a.action==='production-link'){prodTab=a.tab;navigate('production');return;}
@@ -538,7 +586,7 @@ document.addEventListener('click',event=>{
  if(a.action==='confirm-import')return importSave();
  if(a.action==='ask-reset'){if($('settings-dialog').open)$('settings-dialog').close();return $('reset-dialog').showModal();}
  if(a.action==='close-reset')return $('reset-dialog').close();
- if(a.action==='reset'){$('reset-dialog').close();state=E.createGame();page='hub';location.hash='hub';lastSignature='';save();render(true);toast('Nuova partita avviata.');}
+ if(a.action==='reset'){$('reset-dialog').close();state=E.createGame();page='hub';lotId='';mapView=null;location.hash='hub';lastSignature='';save();render(true);toast('Nuova partita avviata.');}
 });
 document.addEventListener('submit',event=>{
  const f=event.target.closest('form[data-form]');if(!f)return;event.preventDefault();E.advance(state,Date.now());
@@ -568,6 +616,16 @@ document.addEventListener('input',event=>{
   if(span)span.textContent=q.locked?q.locked:fmt(q.cost.credits)+' cr · '+duration(q.duration);
  }
 });
+// Two fingers zoom the map, one finger scrolls it natively; a mouse can drag it.
+let pinch=0,drag=null;
+const spread=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
+document.addEventListener('touchstart',event=>{pinch=event.touches.length===2&&event.target.closest?.('#base-scroll')?spread(event.touches):0;},{passive:true});
+document.addEventListener('touchmove',event=>{if(!pinch||event.touches.length!==2)return;event.preventDefault();const now=spread(event.touches);if(Math.abs(now/pinch-1)>.02){zoomMap(now/pinch);pinch=now;}},{passive:false});
+document.addEventListener('touchend',()=>{pinch=0;},{passive:true});
+document.addEventListener('pointerdown',event=>{dragged=false;const el=event.pointerType==='mouse'&&event.button===0&&event.target.closest?.('#base-scroll');drag=el?{el,x:event.clientX,y:event.clientY,left:el.scrollLeft,top:el.scrollTop}:null;});
+document.addEventListener('pointermove',event=>{if(!drag)return;const dx=event.clientX-drag.x,dy=event.clientY-drag.y;if(Math.hypot(dx,dy)>5)dragged=true;if(dragged){drag.el.scrollLeft=drag.left-dx;drag.el.scrollTop=drag.top-dy;}});
+document.addEventListener('pointerup',()=>{drag=null;});
+window.addEventListener('resize',()=>{if(page==='hub'){readMap();applyMap();}});
 window.addEventListener('hashchange',()=>{const id=location.hash.slice(1);if(id!==page&&navItems.some(([p])=>p===id&&id!=='pilot')){page=id;render(true);}});
 window.addEventListener('pagehide',()=>{E.advance(state,Date.now());save();});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){E.advance(state,Date.now());render(true);save();}else{E.advance(state,Date.now());save();}});
