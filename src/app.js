@@ -11,7 +11,7 @@ const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const duration=ms=>{const s=Math.max(0,Math.ceil(ms/1000));return s>=3600?Math.floor(s/3600)+'h '+Math.floor(s%3600/60)+'m':s>=60?Math.floor(s/60)+'m '+String(s%60).padStart(2,'0')+'s':s+'s';};
 const badge=(text,cls='')=>'<span class="badge '+cls+'">'+esc(text)+'</span>';
 const stock=id=>state.stock[id]||0;
-const navItems=[['hub','HUB','▦'],['research','Ricerca','⌬'],['production','Produzione','◉'],['hangar','Hangar','◇'],['warehouse','Magazzino','▤'],['missions','Missioni','⊕'],['pilot','Pilota','◎']];
+const navItems=[['hub','HUB','command-5'],['research','Ricerca','dataCenter-1'],['production','Produzione','furnace-1'],['hangar','Hangar','hangar-1'],['warehouse','Magazzino','warehouse-1'],['missions','Missioni','logistics-3'],['pilot','Pilota','robotics-1']];
 let storage=null;
 try{storage=localStorage;}catch{/* Storage blocked by the browser. */}
 const slot=E.loadSave(storage,SAVE);
@@ -22,7 +22,7 @@ const previousNow=state.now;
 E.advance(state,Date.now());
 let page='hub',prodTab='mine',researchFilter='all',branchFilter='all',warehouseFilter='all';
 let picked=new Set(),missionTab='manual';
-let lotId='',mapView=null,dragged=false;
+let lotId='',sheet='',mapView=null,dragged=false;
 let armourId=null,partsTab='ordinary',preview=null;
 let lastSignature='',lastOperationsSignature='',toastTimer,opsOpen=false,deferredInstall=null,pendingImport=null;
 const mobileLayout=matchMedia('(max-width: 830px)');
@@ -57,13 +57,13 @@ function meter(percent,cls=''){return '<div class="progress '+cls+'" role="progr
 function sectionHead(title,extra=''){return '<div class="section-title"><h2>'+esc(title)+'</h2>'+extra+'</div>';}
 function head(title,subtitle=''){return '<header class="page-head"><div><h1>'+esc(title)+'</h1>'+(subtitle?'<p>'+esc(subtitle)+'</p>':'')+'</div></header>';}
 function renderNav(){
- $('nav').innerHTML=navItems.map(([id,label,icon])=>'<button data-action="nav" data-page="'+id+'" class="'+(page===id?'active':'')+'" '+(page===id?'aria-current="page"':'')+' '+(id==='pilot'?'disabled title="Previsto nelle prossime fasi"':'')+'><span class="nav-icon" aria-hidden="true">'+icon+'</span>'+label+'</button>').join('')+'<div class="nav-bottom"><span class="tiny muted">Build '+VERSION+' · GDD '+GDD_VERSION+'</span>'+iconButton('open-settings','Impostazioni','small')+'</div>';
+ $('nav').innerHTML=navItems.map(([id,label,icon])=>'<button data-action="nav" data-page="'+id+'" class="'+(page===id?'active':'')+'" '+(page===id?'aria-current="page"':'')+' '+(id==='pilot'?'disabled title="Previsto nelle prossime fasi"':'')+'><img class="nav-icon" src="'+B.SPRITES[icon][0]+'" alt="">'+label+'</button>').join('')+'<div class="nav-bottom"><span class="tiny muted">Build '+VERSION+' · GDD '+GDD_VERSION+'</span>'+iconButton('open-settings','Impostazioni','small')+'</div>';
 }
 function renderResources(){
  const p=E.power(state,true),actual=E.power(state),planned=Math.abs(p.used-actual.used)>1e-8;
- const items=[['Crediti',fmt(state.credits),'','credit'],['Dati scientifici',fmt(state.data),'','data'],['Acciaio',fmt(stock('steel')/1000,3),'kg','steel'],['Rame raffinato',fmt(stock('copper')/1000,3),'kg','copper']];
+ const items=[['Crediti',fmt(state.credits),'','credit'],['Dati',fmt(state.data),'','data'],['Acciaio',fmt(stock('steel')/1000,3),'kg','steel'],['Rame',fmt(stock('copper')/1000,3),'kg','copper']];
  $('resources').innerHTML=items.map(([a,b,c,kind])=>'<div class="resource resource-'+kind+'"><div class="label">'+a+'</div><div class="value">'+b+(c?'<span class="unit">'+c+'</span>':'')+'</div></div>').join('')+
- '<div class="resource energy"><div class="energy-info"><div class="label">Potenza HUB'+(planned?' · prevista':'')+'</div><div class="value '+(p.used/p.capacity>.9?'warn':'')+'">'+fmt(p.used,2)+' / '+fmt(p.capacity)+'<span class="unit">kW</span></div></div>'+meter(p.capacity?p.used/p.capacity*100:0,p.used/p.capacity>.9?'amber':'')+'</div>';
+ '<div class="resource energy"><div class="energy-info"><div class="label">Potenza'+(planned?' prev.':'')+'</div><div class="value '+(p.used/p.capacity>.9?'warn':'')+'">'+fmt(p.used,2)+' / '+fmt(p.capacity)+'<span class="unit">kW</span></div></div>'+meter(p.capacity?p.used/p.capacity*100:0,p.used/p.capacity>.9?'amber':'')+'</div>';
 }
 let lastAlert='';
 function renderStorageAlert(){
@@ -151,28 +151,39 @@ function baseLots(){
   const level=state.buildings[id]||0,job=state.jobs.find(j=>j.kind==='build'&&j.id===id),running=job?.status==='running';
   const kind=running?(level?'upgrade':'work'):level?'built':job?'queued':E.describeBuild(state,id).locked?'locked':'ready';
   const status={upgrade:'In potenziamento',work:'In costruzione',built:job?'In coda':'Operativa',queued:'In coda',locked:'Da sbloccare',ready:'Disponibile'}[kind];
-  return [id,{level,stage:B.stageOf(id,level,state.departments),state:kind,status,name:esc(b.name),...(running?{time:duration(job.endsAt-state.now),uid:job.uid}:{})}];
+  return [id,{level,stage:B.stageOf(id,level,state.departments),state:kind,status,name:esc(b.name),...(running?{time:duration(job.endsAt-state.now),uid:job.uid,done:(state.now-job.startedAt)/(job.endsAt-job.startedAt)}:{})}];
  }));
 }
-function lotPanel(){
- if(!lotId)return '<p class="tiny muted map-hint">Tocca un lotto per vedere stato, costi e tempi.</p>';
- const link=state.buildings[lotId]&&LOT_LINKS[lotId];
- return '<section id="lot-panel" class="panel structures-panel lot-panel" aria-label="Struttura selezionata">'+buildingCard(lotId,BUILDINGS[lotId])+'<div class="form-actions">'+(link?iconButton(link[0],link[1],'small',link[2]):'')+iconButton('close-lot','Chiudi scheda','small')+'</div></section>';
+const sheetHead=(title,extra='')=>'<div class="sheet-head"><h2>'+esc(title)+'</h2>'+extra+'<button class="header-button" type="button" data-action="close-sheet" aria-label="Chiudi">×</button></div>';
+// Cards open over the base: one building, the full list or the rewards.
+function hubSheet(built){
+ let html='';
+ if(sheet==='lot'){
+  const link=state.buildings[lotId]&&LOT_LINKS[lotId],stage=B.stageOf(lotId,state.buildings[lotId]||0,state.departments);
+  html=sheetHead(BUILDINGS[lotId].name)+'<div class="lot-sheet">'+B.picture(lotId,stage||1,!stage)+buildingCard(lotId,BUILDINGS[lotId])+'</div>'+(link?'<div class="form-actions">'+iconButton(link[0],link[1],'',link[2])+'</div>':'');
+ }else if(sheet==='list'){
+  const accessible=[],future=[];
+  for(const [id,b] of Object.entries(BUILDINGS)){const card=buildingCard(id,b);if(state.buildings[id]||!E.describeBuild(state,id).locked)accessible.push(card);else future.push(card);}
+  html=sheetHead('Strutture','<span class="meta">'+built+' operative</span>')+'<div class="cards">'+accessible.join('')+'</div>'+(future.length?'<details id="future-structures"><summary>Strutture da sbloccare ('+future.length+')</summary><div class="cards">'+future.join('')+'</div></details>':'');
+ }else{
+  const parts=Object.keys(PROTOTYPE).filter(id=>E.ownsModel(state,id)).length,wins=Object.values(state.missionsDone).reduce((a,b)=>a+b,0);
+  html=sheetHead('Dotazione e premi')+'<div class="reward-row"><span>'+(state.armours.length?'Armature: '+state.armours.length:'Prototipo 01 · '+parts+'/11 componenti')+'</span>'+iconButton('nav','Hangar','small','data-page="hangar"')+'</div>'+
+  '<div class="reward-row"><span>'+(state.mission?.status==='active'?'Missione in corso':'Missioni completate: '+wins)+'</span>'+iconButton('nav','Missioni','small','data-page="missions"')+'</div>'+
+  Object.entries(REWARDS).map(([id,r])=>'<div class="reward-row"><span>'+esc(r.name)+'</span>'+badge(state.rewards[id]?'Ricevuto':'+'+fmt(r.credits)+' cr · +'+r.data+' dati',state.rewards[id]?'good':'')+'</div>').join('');
+ }
+ return '<section id="hub-sheet" class="hub-sheet structures-panel" role="dialog" aria-label="'+(sheet==='lot'?'Struttura selezionata':sheet==='list'?'Strutture':'Dotazione e premi')+'">'+html+'</section>';
+}
+// Work in progress, always visible over the base.
+function hudJobs(){
+ const rows=[...state.jobs.filter(j=>j.status==='running').map(j=>['job',j.uid,E.jobName(j,state),j.endsAt]),...state.expeditions.map(x=>['trip',x.uid,'Spedizione '+MISSIONS[x.id].category.toLowerCase(),x.endsAt])].sort((a,b)=>a[3]-b[3]);
+ return '<div class="hud-jobs">'+rows.slice(0,3).map(([kind,uid,name,end])=>'<button type="button" data-action="'+(kind==='job'?'open-operations':'expeditions-link')+'"><span>'+esc(name)+'</span><strong data-hud="'+kind+'" data-uid="'+uid+'">'+duration(end-state.now)+'</strong></button>').join('')+(rows.length>3?'<button type="button" data-action="open-operations"><span>Altri lavori: '+(rows.length-3)+'</span></button>':'')+'</div>';
 }
 function renderHub(){
- const goal=currentGoal(),level=state.buildings.command;
- const accessible=[],future=[];
- for(const [id,b] of Object.entries(BUILDINGS)){const card=buildingCard(id,b);if(state.buildings[id]||!E.describeBuild(state,id).locked)accessible.push(card);else future.push(card);}
- const parts=Object.keys(PROTOTYPE).filter(id=>E.ownsModel(state,id)).length,wins=Object.values(state.missionsDone).reduce((a,b)=>a+b,0),built=Object.values(state.buildings).filter(Boolean).length;
- return head('Centro di comando','')+
- '<section class="panel base-panel"><div class="base-head"><div class="hub-level"><span>HUB</span>'+level+'</div><div class="base-progress"><p class="tiny">Fase 1 · '+built+' strutture</p><div class="level-track" role="img" aria-label="Progressione prima fase: HUB '+level+' su '+MAX_HUB+'">'+Array.from({length:MAX_HUB},(_,i)=>'<span class="'+(i<level?'done':'')+'"></span>').join('')+'</div></div><div class="zoom"><button class="header-button" type="button" data-action="zoom" data-id="in" aria-label="Ingrandisci mappa">+</button><button class="header-button" type="button" data-action="zoom" data-id="out" aria-label="Riduci mappa">−</button></div></div>'+
- '<div class="base-frame"><div id="base-scroll" class="base-scroll">'+B.baseMap(baseLots(),{selected:lotId,target:goal.kind==='build'?goal.id:'',level})+'</div></div></section>'+
- lotPanel()+
- '<section class="panel hero hub-hero"><div class="goal"><div class="goal-copy"><span class="tiny positive">PROSSIMO OBIETTIVO</span><h3>'+esc(goal.text)+'</h3><p>'+esc(goal.desc)+'</p>'+goalDetails(goal)+'</div>'+goalAction(goal)+'</div></section>'+
- '<section class="panel structures-panel">'+sectionHead('Strutture','<span class="meta">'+built+' operative</span>')+'<details id="structure-list"><summary>Mostra l’elenco completo</summary><div class="cards">'+accessible.join('')+'</div></details>'+(future.length?'<details id="future-structures"><summary>Strutture da sbloccare ('+future.length+')</summary><div class="cards">'+future.join('')+'</div></details>':'')+'</section>'+
- '<section class="panel">'+sectionHead('Dotazione e premi')+'<div class="reward-row"><span>'+(state.armours.length?'Armature: '+state.armours.length:'Prototipo 01 · '+parts+'/11 componenti')+'</span>'+iconButton('nav','Hangar','small','data-page="hangar"')+'</div>'+
- '<div class="reward-row"><span>'+(state.mission?.status==='active'?'Missione in corso':'Missioni completate: '+wins)+'</span>'+iconButton('nav','Missioni','small','data-page="missions"')+'</div>'+
- Object.entries(REWARDS).map(([id,r])=>'<div class="reward-row"><span>'+esc(r.name)+'</span>'+badge(state.rewards[id]?'Ricevuto':'+'+fmt(r.credits)+' cr · +'+r.data+' dati',state.rewards[id]?'good':'')+'</div>').join('')+'</section>';
+ const goal=currentGoal(),level=state.buildings.command,built=Object.values(state.buildings).filter(Boolean).length;
+ return '<h1 class="sr-only">Centro di comando</h1><section class="base'+(sheet?' with-sheet':'')+'"><div id="base-scroll" class="base-scroll">'+B.baseMap(baseLots(),{selected:sheet==='lot'?lotId:'',target:goal.kind==='build'?goal.id:'',level})+'</div>'+
+ '<div class="hud-left"><button class="hub-plate" type="button" data-action="lot" data-id="command" aria-label="HUB '+level+', apri il Centro di comando"><span class="hub-level"><span>HUB</span>'+level+'</span><span class="level-track" aria-hidden="true">'+Array.from({length:MAX_HUB},(_,i)=>'<span class="'+(i<level?'done':'')+'"></span>').join('')+'</span></button>'+hudJobs()+'</div>'+
+ '<div class="hud-right">'+[['sheet','list','Elenco strutture','≣'],['sheet','rewards','Dotazione e premi','★'],['zoom','in','Ingrandisci mappa','+'],['zoom','out','Riduci mappa','−']].map(([action,id,label,icon])=>'<button class="header-button" type="button" data-action="'+action+'" data-id="'+id+'" aria-label="'+label+'">'+icon+'</button>').join('')+'</div>'+
+ (sheet?hubSheet(built):'<div class="goal-bar"><div class="goal"><div class="goal-copy"><span class="tiny">PROSSIMO OBIETTIVO</span><h3>'+esc(goal.text)+'</h3><p>'+esc(goal.desc)+'</p>'+goalDetails(goal)+'</div>'+goalAction(goal)+'</div></div>')+'</section>';
 }
 // Map view: zoom is the drawing width relative to its own size; the centre is kept across renders.
 const mapBox=()=>document.querySelector('#base-scroll');
@@ -182,7 +193,7 @@ function applyMap(){
  const el=mapBox();if(!el?.clientWidth)return;
  const {fit,max}=zoomLimits(el);
  // On a phone the first view is closer than the whole base, so that names stay readable.
- mapView||={zoom:Math.max(fit,.6),x:.5,y:.5};
+ mapView||={zoom:Math.max(fit,.72),x:.5,y:.5};
  mapView.zoom=Math.max(fit,Math.min(max,mapView.zoom));
  const svg=el.firstElementChild,w=B.MAP.width*mapView.zoom,h=B.MAP.height*mapView.zoom;
  svg.style.width=w+'px';svg.style.height=h+'px';
@@ -191,14 +202,21 @@ function applyMap(){
 function zoomMap(factor){readMap();if(!mapView)return;mapView.zoom*=factor;applyMap();readMap();}
 function selectLot(id){
  if(dragged||!BUILDINGS[id])return;
- lotId=lotId===id?'':id;render(true);
- $('lot-panel')?.scrollIntoView?.({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+ const same=sheet==='lot'&&lotId===id;lotId=same?'':id;sheet=same?'':'lot';render(true);
+ if(!sheet)return;
+ // Bring the building into the part of the base left free by its card.
+ const el=mapBox();if(!el?.clientWidth)return;
+ const {x,y}=B.lotPosition(id),free=el.clientHeight-($('hub-sheet')?.offsetHeight||0);
+ el.scrollTo({left:x*mapView.zoom-el.clientWidth/2,top:(y+60)*mapView.zoom-free*.55,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
 }
+function closeSheet(){sheet='';lotId='';render(true);}
 function refreshExpeditions(){
  for(const el of document.querySelectorAll('[data-expedition]')){const x=state.expeditions.find(x=>x.uid===Number(el.dataset.expedition));if(!x)continue;
   el.querySelector('[data-goal-time]').textContent=duration(x.endsAt-state.now);el.querySelector('.progress').firstElementChild.style.width=(state.now-x.startedAt)/(x.endsAt-x.startedAt)*100+'%';}
 }
 function refreshHubTimers(){
+ for(const el of document.querySelectorAll('[data-hud]')){const x=(el.dataset.hud==='job'?state.jobs:state.expeditions).find(x=>x.uid===Number(el.dataset.uid));if(x)el.textContent=duration(x.endsAt-state.now);}
+ for(const el of document.querySelectorAll('[data-map-bar]')){const j=state.jobs.find(j=>j.uid===Number(el.dataset.mapBar));if(j)el.setAttribute('width',String(Math.min(1,(state.now-j.startedAt)/(j.endsAt-j.startedAt))*80));}
  for(const el of document.querySelectorAll('[data-map-job]')){const job=state.jobs.find(j=>j.uid===Number(el.dataset.mapJob));if(job)el.textContent=duration(job.endsAt-state.now);}
  for(const el of document.querySelectorAll('[data-goal-wait]')){const job=state.jobs.find(j=>j.uid===Number(el.dataset.goalWait));if(job&&job.status==='queued')el.textContent='In coda · '+E.jobBlock(state,job);}
  for(const el of document.querySelectorAll('[data-goal-job],[data-structure-job]')){
@@ -506,7 +524,7 @@ function importSave(){
  if(!pendingImport)return;
  try{E.advance(pendingImport,Date.now());}
  catch{pendingImport=null;$('import-dialog').close();toast('Impossibile ripristinare il salvataggio.',true);return;}
- state=pendingImport;pendingImport=null;$('import-dialog').close();page='hub';lotId='';mapView=null;picked.clear();location.hash='hub';lastSignature='';
+ state=pendingImport;pendingImport=null;$('import-dialog').close();page='hub';lotId='';sheet='';mapView=null;picked.clear();location.hash='hub';lastSignature='';
  save();render(true);toast('Salvataggio ripristinato.');
 }
 window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();deferredInstall=event;if($('settings-dialog').open)showSettings();});
@@ -528,7 +546,7 @@ function setupOffline(){
 document.addEventListener('keydown',event=>{
  const lot=event.target?.closest?.('g[data-action="lot"]');
  if(lot&&(event.key==='Enter'||event.key===' ')){event.preventDefault();selectLot(lot.dataset.id);return;}
- if(!opsOpen)return;
+ if(!opsOpen){if(event.key==='Escape'&&sheet&&page==='hub'&&!document.querySelector('dialog[open]'))closeSheet();return;}
  if(event.key==='Escape'){event.preventDefault();closeOperations();return;}
  if(event.key==='Tab'){
   const elements=Array.from($('operations').querySelectorAll('button:not(:disabled),[href],input,select,[tabindex="0"]'));
@@ -547,16 +565,16 @@ function marketQuote(){
  el.textContent='Acquisto: '+(buy.locked?'non disponibile':fmt(buy.total)+' cr')+'  ·  Vendita: '+(sell.locked?'non disponibile':fmt(sell.total)+' cr')+'  ·  Scorta: '+kg(stock(item.value));
 }
 function render(force=false){
+ document.body?.classList?.toggle('on-hub',page==='hub');
  document.body?.classList?.toggle('in-mission',page==='missions'&&state.mission?.status==='active');
  renderResources();renderStorageAlert();renderActivity();refreshOperations();
  const sig=signature(),editing=document.activeElement?.matches('#view input, #view select');
  if(force||sig!==lastSignature&&!editing){
   readMap();
-  const futureOpen=!!$('future-structures')?.open,listOpen=!!$('structure-list')?.open,partsOpen=!!$('armour-parts')?.open,focus=document.activeElement?.closest?.('#view [data-action]')?.dataset;
+  const futureOpen=!!$('future-structures')?.open,partsOpen=!!$('armour-parts')?.open,focus=document.activeElement?.closest?.('#view [data-action]')?.dataset;
   renderNav();
   $('view').innerHTML=({hub:renderHub,research:renderResearch,production:renderProduction,hangar:renderHangar,missions:renderMissions,warehouse:renderWarehouse}[page]||renderHub)();
   if(futureOpen&&$('future-structures'))$('future-structures').open=true;
-  if(listOpen&&$('structure-list'))$('structure-list').open=true;
   applyMap();
   if(partsOpen&&$('armour-parts'))$('armour-parts').open=true;
   // Keyboard players keep their place on the map and on the action buttons.
@@ -579,12 +597,13 @@ function navigate(id){
  page=id;location.hash=id;render(true);window.scrollTo({top:0,behavior:'instant'});
 }
 document.addEventListener('click',event=>{
- const button=event.target.closest('button[data-action],g[data-action]');if(!button||button.disabled)return;
+ const button=event.target.closest('button[data-action],g[data-action]');if(!button||button.disabled){if(sheet&&!dragged&&page==='hub'&&event.target.closest('#base-scroll'))closeSheet();return;}
  const a=button.dataset;
  E.advance(state,Date.now());
  if(a.action==='nav')return navigate(a.page);
  if(a.action==='lot')return selectLot(a.id);
- if(a.action==='close-lot'){lotId='';render(true);return;}
+ if(a.action==='sheet'){sheet=sheet===a.id?'':a.id;lotId='';render(true);return;}
+ if(a.action==='close-sheet')return closeSheet();
  if(a.action==='zoom')return zoomMap(a.id==='in'?1.3:1/1.3);
  if(a.action==='market-link')return openMarket(a.item);
  if(a.action==='prod-tab'){prodTab=a.tab;render(true);return;}
@@ -628,7 +647,7 @@ document.addEventListener('click',event=>{
  if(a.action==='confirm-import')return importSave();
  if(a.action==='ask-reset'){if($('settings-dialog').open)$('settings-dialog').close();return $('reset-dialog').showModal();}
  if(a.action==='close-reset')return $('reset-dialog').close();
- if(a.action==='reset'){$('reset-dialog').close();state=E.createGame();page='hub';lotId='';mapView=null;picked.clear();location.hash='hub';lastSignature='';save();render(true);toast('Nuova partita avviata.');}
+ if(a.action==='reset'){$('reset-dialog').close();state=E.createGame();page='hub';lotId='';sheet='';mapView=null;picked.clear();location.hash='hub';lastSignature='';save();render(true);toast('Nuova partita avviata.');}
 });
 document.addEventListener('submit',event=>{
  const f=event.target.closest('form[data-form]');if(!f)return;event.preventDefault();E.advance(state,Date.now());

@@ -126,6 +126,11 @@ export function artOf(id,stage){
  const body=[[0,.8],[.4,1],[1,.72],[.82,.38],[.6,.12],[.18,.36]].map(([a,b])=>n((a-.5)*width)+','+n(bottom-height*(1-b))).join(' ');
  return '<image href="'+href+'" x="'+n(-width/2)+'" y="'+n(bottom-height)+'" width="'+width+'" height="'+n(height)+'"/><polygon class="lot-body" points="'+body+'"/>';
 }
+// The same picture outside the map, for cards. A building not yet built is shown as a plan.
+export function picture(id,stage,plan=false){
+ const [src,w,h]=SPRITES[spriteId(id,stage)];
+ return '<img class="lot-picture'+(plan?' plan':'')+'" src="'+src+'" width="'+w+'" height="'+h+'" alt="">';
+}
 const cellPos=(col,row)=>[TOP.x+col*CELL*WIDE,TOP.y+row*ROW];
 export function lotPosition(id){
  const lot=LOTS[id],size=lot.size||1,[x,y]=cellPos(lot.col,lot.row+size-1),middle=y+CELL*FLAT;
@@ -144,7 +149,7 @@ const frame=(w,h)=>{let out='';for(const z of [h/2,h])out+=line([[4,w-4,z],[w-4,
  for(let i=0;i<=4;i++){const a=4+(w-8)*i/4;out+=line([[a,w-4,3],[a,w-4,h]],'copper',1.7)+line([[w-4,a,3],[w-4,a,h]],'copper',1.7,.8);}return out;};
 const crane=(w,h)=>line([[w*.5,8,3],[w*.5,8,h]],'warm',3)+line([[w*.5-26,8,h],[w*.5+44,8,h]],'warm',2.6)+line([[w*.5-26,8,h],[w*.5,8,h+12],[w*.5+44,8,h]],'warm',1)+line([[w*.5+34,8,h],[w*.5+34,8,h-24]],'titanium',.9)+box(w*.5-28,4,h-7,9,8,7,'graphite');
 const ICON={lock:'<path d="M-5 -1v-4a5 5 0 0 1 10 0v4" fill="none" stroke="#c5d0d5" stroke-width="2.4"/><rect x="-8" y="-1" width="16" height="12" rx="2" fill="#c5d0d5"/>',plus:'<circle r="14" fill="#c47a41"/><path d="M-7 0H7M0 -7V7" stroke="#fff4e6" stroke-width="3.2" stroke-linecap="round"/>'};
-// lots: {id:{level,stage,state,status,name,time}} — state is built, work, upgrade, queued, ready or locked.
+// lots: {id:{level,stage,state,status,name,time,uid,done}} — state is built, work, upgrade, queued, ready or locked.
 export function baseMap(lots,{selected='',target='',level=1}={}){
  const order=Object.keys(LOTS).sort((a,b)=>LOTS[a].row+(LOTS[a].size?1:0)-LOTS[b].row-(LOTS[b].size?1:0));
  let ground='',labels='';
@@ -157,9 +162,12 @@ export function baseMap(lots,{selected='',target='',level=1}={}){
   const attrs=' data-action="lot" data-id="'+id+'"';
   ground+='<g class="lot is-'+lot.state+(id===selected?' selected':'')+'"'+attrs+' role="button" tabindex="0" aria-pressed="'+(id===selected)+'" aria-label="'+lot.name+', '+(lot.level?'livello '+lot.level+', ':'')+lot.status.toLowerCase()+'" transform="translate('+n(pos.x)+' '+n(pos.y)+') scale('+LOT+')">'+art+
    '<polygon class="lot-ring" points="'+pts([[-4,-4],[w+4,-4],[w+4,w+4],[-4,w+4]])+'"/></g>';
-  const text=LOTS[id].label,right=lot.time!==undefined?'<tspan class="lot-time" data-map-job="'+lot.uid+'" dx="7">'+lot.time+'</tspan>':lot.level?'<tspan class="lot-level" dx="7">'+lot.level+'</tspan>':'';
-  const chars=text.length+(lot.time!==undefined?7:lot.level?3:0),width=chars*10.4+18;
-  labels+='<g class="lot-label is-'+lot.state+(id===selected?' selected':'')+(id===target?' target':'')+'"'+attrs+' aria-hidden="true" transform="translate('+n(pos.x)+' '+n(pos.labelY)+')"><rect x="'+n(-width/2)+'" y="-15" width="'+n(width)+'" height="29" rx="6"/><text y="6" text-anchor="middle">'+text+right+'</text></g>';
+  // Name plate with the level on a round badge; works show the time left and a bar.
+  const text=LOTS[id].label,running=lot.time!==undefined,width=text.length*9.6+(running?86:22)+(lot.level?20:0),left=-width/2,shift=lot.level?20:0;
+  labels+='<g class="lot-label is-'+lot.state+(id===selected?' selected':'')+(id===target?' target':'')+'"'+attrs+' aria-hidden="true" transform="translate('+n(pos.x)+' '+n(pos.labelY)+')"><rect class="plate" x="'+n(left)+'" y="-14" width="'+n(width)+'" height="27" rx="5"/>'+
+   '<text x="'+n(shift/2)+'" y="5" text-anchor="middle">'+text+(running?'<tspan class="lot-time" data-map-job="'+lot.uid+'" dx="7">'+lot.time+'</tspan>':'')+'</text>'+
+   (lot.level?'<circle cx="'+n(left+3)+'" r="17"/><text class="lot-level" x="'+n(left+3)+'" y="6.5" text-anchor="middle">'+lot.level+'</text>':'')+
+   (running?'<rect class="bar" x="-40" y="17" width="80" height="6" rx="3"/><rect class="bar-done" x="-40" y="17" width="'+n(80*Math.min(1,lot.done||0))+'" height="6" rx="3" data-map-bar="'+lot.uid+'"/>':'')+'</g>';
  }
  return '<svg id="base-map" viewBox="0 0 '+MAP.width+' '+MAP.height+'" role="group" aria-label="Mappa della base, HUB '+level+'">'+DEFS+'<g aria-hidden="true">'+terrain()+'</g>'+ground+labels+'</svg>';
 }
