@@ -14,10 +14,19 @@ export const LOTS={
  dataCenter:{col:-1,row:5,label:'Centro dati'},robotics:{col:1,row:5,label:'Lab. robotico'},
  logistics:{col:-2,row:6,label:'Logistica'},maintenance:{col:0,row:6,label:'Manutenzione'}
 };
-// Stages I-IV of the ordinary buildings; the command centre has one model per level.
+// The 30 HUB levels share six architectural stages. Levels 1–5 may have minor initial-stage variants.
+export const HUB_STAGES=[
+ {start:1,end:5,name:"Officina sperimentale"},
+ {start:6,end:10,name:"Centro industriale"},
+ {start:11,end:15,name:"Quartier generale tecnologico"},
+ {start:16,end:20,name:"Complesso di ricerca avanzato"},
+ {start:21,end:29,name:"Megastruttura futuristica"},
+ {start:30,end:30,name:"Cittadella Prometheus"}
+];
+// Stages I-IV of ordinary buildings; command stages use the thresholds above.
 export function stageOf(id,level,departments={}){
  if(!level)return 0;
- if(id==='command')return level;
+ if(id==='command')return level>=30?6:level>=21?5:level>=16?4:level>=11?3:level>=6?2:1;
  if(id==='mine'){
   const levels=Object.keys(DEPARTMENTS).map(d=>departments[d]||0);
   if(levels.every(n=>n>=10))return 4;
@@ -109,26 +118,36 @@ export const SPRITES={
  'recycling-2':['./assets/buildings/recycling-2.webp',231,233],
  'recycling-3':['./assets/buildings/recycling-3.webp',237,236],
  'recycling-4':['./assets/buildings/recycling-4.webp',305,299],
- 'command-1':['./assets/buildings/command-1.webp',300,299],
- 'command-2':['./assets/buildings/command-2.webp',308,309],
- 'command-3':['./assets/buildings/command-3.webp',308,321],
- 'command-4':['./assets/buildings/command-4.webp',312,334],
- 'command-5':['./assets/buildings/command-5.webp',388,371]
+ 'command-1':['./assets/buildings/command-1.webp',720,715],
+ 'command-2':['./assets/buildings/command-2.webp',720,718],
+ 'command-3':['./assets/buildings/command-3.webp',720,750],
+ 'command-4':['./assets/buildings/command-4.webp',720,773],
+ 'command-5':['./assets/buildings/command-5.webp',720,693],
+ 'command-6':['./assets/buildings/command-6.webp',720,680],
+ 'command-11':['./assets/buildings/command-11.webp',720,695],
+ 'command-16':['./assets/buildings/command-16.webp',720,705],
+ 'command-21':['./assets/buildings/command-21.webp',720,765],
+ 'command-30':['./assets/buildings/command-30.webp',720,725]
 };
 const DEFS='<defs>'+['iron','steel','titanium','copper','rust','ore','graphite','glass','warm'].map(c=>'<linearGradient id="m-'+c+'"><stop stop-color="'+shade(c,.95)+'"/><stop offset=".3" stop-color="'+shade(c,1.35)+'"/><stop offset="1" stop-color="'+shade(c,.5)+'"/></linearGradient>').join('')+
  [['warm','#ffd08a'],['hot','#ff9a55'],['cyan','#8ff5ee']].map(([id,c])=>'<radialGradient id="g-'+id+'"><stop stop-color="'+c+'" stop-opacity=".95"/><stop offset=".25" stop-color="'+c+'" stop-opacity=".45"/><stop offset="1" stop-color="'+c+'" stop-opacity="0"/></radialGradient>').join('')+
  '<radialGradient id="m-shadow"><stop offset=".55" stop-color="#0b0d0e" stop-opacity=".5"/><stop offset="1" stop-color="#0b0d0e" stop-opacity="0"/></radialGradient></defs>';
 // The base plate of every picture is as wide as its lot; the command centre is larger.
-export const spriteId=(id,stage)=>id+'-'+(id==='command'?Math.min(stage,5):stage);
-export function artOf(id,stage){
- const [href,w,h]=SPRITES[spriteId(id,stage)],big=id==='command',width=big?240:172,height=width*h/w,bottom=big?160:90;
+export function spriteId(id,stage,level=0){
+ if(id!=='command')return id+'-'+stage;
+ // The five variants already implemented at HUB1–5 are optional details of stage I.
+ const spec=HUB_STAGES[Math.min(6,Math.max(1,stage))-1];
+ return 'command-'+(stage===1&&level>=1&&level<=5?level:spec.start);
+}
+export function artOf(id,stage,level=0){
+ const [href,w,h]=SPRITES[spriteId(id,stage,level)],big=id==='command',width=big?240:172,height=width*h/w,bottom=big?160:90;
  // Transparent corners do not take the tap: the building body does.
  const body=[[0,.8],[.4,1],[1,.72],[.82,.38],[.6,.12],[.18,.36]].map(([a,b])=>n((a-.5)*width)+','+n(bottom-height*(1-b))).join(' ');
  return '<image href="'+href+'" x="'+n(-width/2)+'" y="'+n(bottom-height)+'" width="'+width+'" height="'+n(height)+'"/><polygon class="lot-body" points="'+body+'"/>';
 }
 // The same picture outside the map, for cards. A building not yet built is shown as a plan.
-export function picture(id,stage,plan=false){
- const [src,w,h]=SPRITES[spriteId(id,stage)];
+export function picture(id,stage,plan=false,level=0){
+ const [src,w,h]=SPRITES[spriteId(id,stage,level)];
  return '<img class="lot-picture'+(plan?' plan':'')+'" src="'+src+'" width="'+w+'" height="'+h+'" alt="">';
 }
 const cellPos=(col,row)=>[TOP.x+col*CELL*WIDE,TOP.y+row*ROW];
@@ -155,7 +174,7 @@ export function baseMap(lots,{selected='',target='',level=1}={}){
  let ground='',labels='';
  for(const id of order){
   const lot=lots[id],pos=lotPosition(id),w=100*pos.size,mid=P(w/2,w/2);let art='';
-  if(lot.stage)art=shadow(pos.size>1)+artOf(id,lot.stage)+(lot.state==='upgrade'?(pos.size>1?'<g transform="translate(0 20) scale(.8)">':'<g>')+crane(w,96*pos.size)+frame(w,24*pos.size)+'</g>':'');
+  if(lot.stage)art=shadow(pos.size>1)+artOf(id,lot.stage,lot.level)+(lot.state==='upgrade'?(pos.size>1?'<g transform="translate(0 20) scale(.8)">':'<g>')+crane(w,96*pos.size)+frame(w,24*pos.size)+'</g>':'');
   else if(lot.state==='work')art=outline(w,'#3a3029','#c47a41')+box(18,18,0,64,64,8,'slab')+crane(w,66)+frame(w,30);
   else if(lot.state==='locked')art=outline(w,'#1f282e','#aab6bc',true,.5)+'<g transform="translate(0 '+n(mid[1]-6)+') scale(1.1)">'+ICON.lock+'</g>';
   else art=outline(w,'#5a3a20','#e09a5c',true,.55)+(lot.state==='queued'?'':'<g transform="translate(0 '+n(mid[1]-3)+')">'+ICON.plus+'</g>');

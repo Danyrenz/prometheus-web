@@ -1,6 +1,6 @@
 /* PROMETHEUS offline shell. Player state remains in localStorage. */
 const CACHE_PREFIX='prometheus-shell-';
-const CACHE_VERSION=CACHE_PREFIX+'0.7.0';
+const CACHE_VERSION=CACHE_PREFIX+'0.7.1';
 const ASSETS=[
  './index.html','./style.css','./src/app.js','./src/data.js','./src/armour.js','./src/missions.js','./src/engine.js','./src/base.js',
  './manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png',
@@ -19,7 +19,12 @@ const ASSETS=[
  './assets/buildings/robotics-1.webp','./assets/buildings/robotics-2.webp','./assets/buildings/robotics-3.webp','./assets/buildings/robotics-4.webp',
  './assets/buildings/recycling-1.webp','./assets/buildings/recycling-2.webp','./assets/buildings/recycling-3.webp','./assets/buildings/recycling-4.webp',
  './assets/buildings/command-1.webp','./assets/buildings/command-2.webp','./assets/buildings/command-3.webp','./assets/buildings/command-4.webp',
- './assets/buildings/command-5.webp'
+ './assets/buildings/command-5.webp',
+ './assets/buildings/command-6.webp',
+ './assets/buildings/command-11.webp',
+ './assets/buildings/command-16.webp',
+ './assets/buildings/command-21.webp',
+ './assets/buildings/command-30.webp'
 ];
 const abs=path=>new URL(path,self.registration.scope).href;
 self.addEventListener('install',event=>{

@@ -155,12 +155,22 @@ function baseLots(){
  }));
 }
 const sheetHead=(title,extra='')=>'<div class="sheet-head"><h2>'+esc(title)+'</h2>'+extra+'<button class="header-button" type="button" data-action="close-sheet" aria-label="Chiudi">×</button></div>';
+// Preview of architectural tiers; future pictures are deliberately not construction buttons.
+function hubEvolution(level){
+ const active=B.stageOf('command',level);
+ return '<section class="hub-evolution" aria-label="Evoluzione del Centro di comando"><h3>Evoluzione del Centro di comando</h3><p class="tiny muted">Anteprima grafica · livelli oltre HUB '+MAX_HUB+' non ancora giocabili.</p><div class="hub-evolution-grid">'+
+ B.HUB_STAGES.map((tier,i)=>{
+  const stage=i+1,current=stage===active,range=tier.start===tier.end?'HUB '+tier.start:'HUB '+tier.start+'–'+tier.end;
+  const status=current?'Stadio attuale':tier.start<=level?'Raggiunto':tier.start>MAX_HUB?'Sviluppo futuro':'Da sbloccare';
+  return '<figure class="hub-evolution-tile'+(current?' current':'')+(stage===6?' final':'')+'"'+(current?' aria-current="true"':'')+' data-hub-stage="'+stage+'">'+B.picture('command',stage,false)+'<figcaption><strong>'+esc(range)+'</strong><span>'+esc(tier.name)+'</span><small>'+esc(status)+'</small></figcaption></figure>';
+ }).join('')+'</div></section>';
+}
 // Cards open over the base: one building, the full list or the rewards.
 function hubSheet(built){
  let html='';
  if(sheet==='lot'){
   const link=state.buildings[lotId]&&LOT_LINKS[lotId],stage=B.stageOf(lotId,state.buildings[lotId]||0,state.departments);
-  html=sheetHead(BUILDINGS[lotId].name)+'<div class="lot-sheet">'+B.picture(lotId,stage||1,!stage)+buildingCard(lotId,BUILDINGS[lotId])+'</div>'+(link?'<div class="form-actions">'+iconButton(link[0],link[1],'',link[2])+'</div>':'');
+  html=sheetHead(BUILDINGS[lotId].name)+'<div class="lot-sheet">'+B.picture(lotId,stage||1,!stage,state.buildings[lotId]||0)+buildingCard(lotId,BUILDINGS[lotId])+'</div>'+(link?'<div class="form-actions">'+iconButton(link[0],link[1],'',link[2])+'</div>':'')+(lotId==='command'?hubEvolution(state.buildings.command):'');
  }else if(sheet==='list'){
   const accessible=[],future=[];
   for(const [id,b] of Object.entries(BUILDINGS)){const card=buildingCard(id,b);if(state.buildings[id]||!E.describeBuild(state,id).locked)accessible.push(card);else future.push(card);}

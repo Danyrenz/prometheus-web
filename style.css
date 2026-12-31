@@ -296,3 +296,18 @@ button.primary:hover:not(:disabled){background:linear-gradient(180deg,#efb57c,#b
 @media(max-width:350px){.resource,.resource.energy{padding:4px 5px}.resource .value,.resource.energy .value{font-size:12px}}
 .on-hub #toast{top:calc(118px + var(--safe-top));bottom:auto;left:50%;right:auto;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 150px);z-index:50}
 @media(max-width:480px){.top-status .header-button span{display:inline-block!important}}
+
+/* Architectural preview in the command-centre sheet, never a fake unlock action. */
+.hub-evolution{margin-top:16px;padding-top:13px;border-top:1px solid var(--copper-dark)}
+.hub-evolution h3{margin:0 0 5px;color:#ffe2c2;font-size:16px}
+.hub-evolution>p{margin:0 0 11px}
+.hub-evolution-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.hub-evolution-tile{min-width:0;margin:0;padding:8px 6px;border:1px solid #554c40;border-radius:8px;background:#1a2229;display:flex;flex-direction:column;align-items:center;text-align:center;gap:7px}
+.hub-evolution-tile .lot-picture{width:100%;height:100px;object-fit:contain;object-position:center bottom}
+.hub-evolution-tile figcaption{display:grid;gap:3px;line-height:1.2}
+.hub-evolution-tile figcaption strong{font-size:13px;color:#f1c79c}
+.hub-evolution-tile figcaption span{font-size:11px;color:#f1ece5}
+.hub-evolution-tile figcaption small{font-size:10px;color:var(--muted)}
+.hub-evolution-tile.current{border-color:#e2af7b;background:#2c2c26;box-shadow:inset 0 0 0 1px #e2af7b55}
+.hub-evolution-tile.final{border-color:#a77744}
+@media(max-width:480px){.hub-evolution-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
