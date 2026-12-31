@@ -1,10 +1,25 @@
 /* PROMETHEUS offline shell. Player state remains in localStorage. */
 const CACHE_PREFIX='prometheus-shell-';
-const CACHE_VERSION=CACHE_PREFIX+'0.4.0';
+const CACHE_VERSION=CACHE_PREFIX+'0.6.0';
 const ASSETS=[
  './index.html','./style.css','./src/app.js','./src/data.js','./src/armour.js','./src/missions.js','./src/engine.js','./src/base.js',
  './manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png',
- './icons/icon-maskable-512.png','./icons/apple-touch-icon.png','./assets/hub-base.webp','./assets/prometheus-logo.webp'
+ './icons/icon-maskable-512.png','./icons/apple-touch-icon.png','./assets/hub-base.webp','./assets/prometheus-logo.webp',
+ './assets/buildings/power-1.webp','./assets/buildings/power-2.webp','./assets/buildings/power-3.webp','./assets/buildings/power-4.webp',
+ './assets/buildings/hangar-1.webp','./assets/buildings/hangar-2.webp','./assets/buildings/hangar-3.webp','./assets/buildings/hangar-4.webp',
+ './assets/buildings/warehouse-1.webp','./assets/buildings/warehouse-2.webp','./assets/buildings/warehouse-3.webp','./assets/buildings/warehouse-4.webp',
+ './assets/buildings/assembly-1.webp','./assets/buildings/assembly-2.webp','./assets/buildings/assembly-3.webp','./assets/buildings/assembly-4.webp',
+ './assets/buildings/dataCenter-1.webp','./assets/buildings/dataCenter-2.webp','./assets/buildings/dataCenter-3.webp','./assets/buildings/dataCenter-4.webp',
+ './assets/buildings/mine-1.webp','./assets/buildings/mine-2.webp','./assets/buildings/mine-3.webp','./assets/buildings/mine-4.webp',
+ './assets/buildings/furnace-1.webp','./assets/buildings/furnace-2.webp','./assets/buildings/furnace-3.webp','./assets/buildings/furnace-4.webp',
+ './assets/buildings/structural-1.webp','./assets/buildings/structural-2.webp','./assets/buildings/structural-3.webp','./assets/buildings/structural-4.webp',
+ './assets/buildings/maintenance-1.webp','./assets/buildings/maintenance-2.webp','./assets/buildings/maintenance-3.webp','./assets/buildings/maintenance-4.webp',
+ './assets/buildings/energyLab-1.webp','./assets/buildings/energyLab-2.webp','./assets/buildings/energyLab-3.webp','./assets/buildings/energyLab-4.webp',
+ './assets/buildings/logistics-1.webp','./assets/buildings/logistics-2.webp','./assets/buildings/logistics-3.webp','./assets/buildings/logistics-4.webp',
+ './assets/buildings/robotics-1.webp','./assets/buildings/robotics-2.webp','./assets/buildings/robotics-3.webp','./assets/buildings/robotics-4.webp',
+ './assets/buildings/recycling-1.webp','./assets/buildings/recycling-2.webp','./assets/buildings/recycling-3.webp','./assets/buildings/recycling-4.webp',
+ './assets/buildings/command-1.webp','./assets/buildings/command-2.webp','./assets/buildings/command-3.webp','./assets/buildings/command-4.webp',
+ './assets/buildings/command-5.webp'
 ];
 const abs=path=>new URL(path,self.registration.scope).href;
 self.addEventListener('install',event=>{

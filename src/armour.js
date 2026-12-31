@@ -33,3 +33,8 @@ export function disabledBy(pieces,combat){
  if(!combat&&out('legL')&&out('legR'))return 'Entrambe le gambe fuori uso';
  return '';
 }
+// An armour on a mission or on an expedition cannot be used, repaired or changed.
+export function awayReason(s,armour){
+ if(s.expeditions.some(x=>x.armour===armour.uid))return 'Armatura in spedizione.';
+ return s.mission?.status==='active'&&s.mission.armour===armour.uid?'Armatura in missione.':'';
+}

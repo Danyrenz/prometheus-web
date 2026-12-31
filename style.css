@@ -256,4 +256,10 @@ dialog button{min-height:44px}dialog input{font-size:16px}
 .recycle-bar{display:grid;gap:9px;padding-top:12px}
 #spares .inventory-row .form-actions{flex:none;max-width:52%;justify-content:flex-end}#spares .inventory-row .form-actions button{white-space:nowrap}#spares .spare-name{flex:1}.star{flex:none;height:44px;background:none!important}
 #spares .star{border:0;width:36px;min-width:36px}#spares .pick{width:40px}#spares .spare-name{gap:2px}@media(max-width:360px){#spares .spare-name{font-size:12px}#spares .form-actions button{padding:0 9px;font-size:12px}}
+
+/* 0.5.0 — Automatic expeditions. */
+.report-row .card-top{display:flex;justify-content:space-between}.report-row{display:grid;gap:4px;padding:10px 0;border-bottom:1px solid var(--line)}.report-row:last-child{border-bottom:0}
+
+/* 0.6.0 — Building pictures. */
+.lot image{pointer-events:none}.lot-body{fill:transparent}
 @media(max-width:480px){.top-status .header-button span{display:inline-block!important}}

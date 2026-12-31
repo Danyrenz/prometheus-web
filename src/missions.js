@@ -1,5 +1,5 @@
 // Manual missions: map generation, turns, combat and rewards. All randomness comes from the saved seed.
-import {COMPONENTS,STRUCTURAL,MATERIALS,ARMOUR_INDEX,COMBAT,HIT_ZONES,ZONE_SYSTEMS,ENEMY_ZONES,ENEMIES,ENEMY_SCALE,ENCOUNTERS,MISSIONS,MISSION_HUB,MAP_SIZE,DEPOSIT,GATHER_STEP,SIDE_BONUS,RETREAT_SHARE,BARE_RECOVERY,ORE_ODDS,LOOT_MIX,FOUND_PARTS,FOUND_CHANCE} from './data.js';
+import {COMPONENTS,STRUCTURAL,MATERIALS,ARMOUR_INDEX,COMBAT,HIT_ZONES,ZONE_SYSTEMS,ENEMY_ZONES,ENEMIES,ENEMY_SCALE,ENCOUNTERS,MISSIONS,MISSION_HUB,EXPEDITION,MAP_SIZE,DEPOSIT,GATHER_STEP,SIDE_BONUS,RETREAT_SHARE,BARE_RECOVERY,ORE_ODDS,LOOT_MIX,FOUND_PARTS,FOUND_CHANCE} from './data.js';
 import * as A from './armour.js';
 const CELLS=MAP_SIZE*MAP_SIZE,EPS=1e-9;
 const fail=message=>({ok:false,message});
@@ -35,10 +35,14 @@ export function context(s){
  cells:A.cellsPerAction(pieces,stats,cargo),moveCost:A.moveEnergy(stats,cargo),room:Math.max(0,Math.round(stats.load*1000)-cargo)};
 }
 export function missionGate(s,id,difficulty,armourUid){
+ return s.mission?'C’è già una missione in corso.':deployGate(s,id,difficulty,armourUid);
+}
+// Limits shared by manual missions and automatic expeditions.
+function deployGate(s,id,difficulty,armourUid){
  const def=MISSIONS[id];if(!def||!MISSION_HUB[difficulty])return 'Missione sconosciuta.';
- if(s.mission)return 'C’è già una missione in corso.';
  if(s.buildings.command<MISSION_HUB[difficulty])return 'Richiede HUB'+MISSION_HUB[difficulty]+'.';
  const armour=A.armourOf(s,armourUid);if(!armour)return 'Serve un’armatura assemblata.';
+ const away=A.awayReason(s,armour);if(away)return away;
  const pieces=A.piecesOf(s,armour),stats=A.armourStats(pieces),out=A.disabledBy(pieces,id==='combat');
  if(Object.values(armour.parts).some(uid=>s.jobs.some(j=>j.kind==='repair'&&j.id===String(uid))))return 'Armatura in riparazione.';
  if(out)return out+': serve una riparazione.';
@@ -235,6 +239,60 @@ export function leave(s){
 export function abandon(s){
  if(!running(s))return fail(NO_MISSION);
  finish(s,'lost','Recupero d’emergenza richiesto');return ok('Armatura recuperata.');
+}
+// Suitability is the lowest ratio between what the armour offers and what the expedition needs.
+export function expeditionFit(s,id,difficulty,armourUid){
+ const armour=A.armourOf(s,armourUid),need=EXPEDITION.need[id];if(!armour||!need)return null;
+ const stats=A.armourStats(A.piecesOf(s,armour));
+ const have={gather:Math.min(stats.gather,stats.load),recovery:BARE_RECOVERY,damage:stats.force*COMBAT.punch.share,hp:stats.hp};
+ const checks=Object.entries(need).map(([key,values])=>({key,have:have[key],need:values[difficulty-1],ratio:have[key]/values[difficulty-1]}));
+ return {checks,fit:Math.min(...checks.map(c=>c.ratio)),load:stats.load,gather:have.gather};
+}
+export const expeditionChance=fit=>fit+EPS<EXPEDITION.minFit?0:fit+EPS>=1?1:fit;
+export const expeditionWear=(fit,won)=>EXPEDITION.wear[!won?'failed':fit+EPS>=1.5?'great':fit+EPS>=1?'good':'risky'];
+export function expeditionReward(id,difficulty,f){
+ const def=MISSIONS[id],i=difficulty-1,credits=Math.floor(def.credits[i]*EXPEDITION.share+EPS),data=Math.floor(def.data[i]*EXPEDITION.share+EPS);
+ const available=id==='extraction'?Math.min(def.loot[i],f.gather):def.loot[i]*(id==='recovery'?BARE_RECOVERY:1);
+ return {credits,data,loot:Math.floor(Math.min(available,f.load)*1000*EXPEDITION.share+EPS),
+ failCredits:Math.floor(def.credits[i]*EXPEDITION.share*EXPEDITION.failShare+EPS),failData:Math.floor(def.data[i]*EXPEDITION.share*EXPEDITION.failShare+EPS)};
+}
+export const expeditionSlots=s=>s.buildings.logistics;
+export function expeditionGate(s,id,difficulty,armourUid){
+ if(!s.buildings.logistics)return 'Richiede il Centro logistico.';
+ if(MISSIONS[id]&&!EXPEDITION.need[id])return 'Richiede sensori e strumenti di analisi, non ancora disponibili.';
+ const locked=deployGate(s,id,difficulty,armourUid);if(locked)return locked;
+ const f=expeditionFit(s,id,difficulty,armourUid);
+ if(!expeditionChance(f.fit))return 'Idoneità '+Math.floor(f.fit*100+EPS)+'%: serve almeno il 60%.';
+ return s.expeditions.length>=expeditionSlots(s)?'Slot di spedizione occupati.':'';
+}
+export function startExpedition(s,id,difficulty,armourUid){
+ const locked=expeditionGate(s,id,difficulty,armourUid);if(locked)return fail(locked);
+ s.expeditions.push({uid:s.nextExpedition++,id,difficulty,armour:armourUid,startedAt:s.now,endsAt:s.now+EXPEDITION.minutes[difficulty-1]*60000});
+ return ok('Spedizione partita.');
+}
+export function completeExpedition(s,x){
+ const armour=A.armourOf(s,x.armour),f=expeditionFit(s,x.id,x.difficulty,x.armour),r=expeditionReward(x.id,x.difficulty,f);
+ const won=random(s)<expeditionChance(f.fit),wear=expeditionWear(f.fit,won),haul={difficulty:x.difficulty,cargo:{}};let component=null;
+ if(won){
+  if(r.loot)store(haul,x.id==='extraction'?{[weighted(s,ORE_ODDS)]:1}:LOOT_MIX[x.id],r.loot);
+  if(x.id==='recovery'&&r.loot)component=foundPart(s,haul);
+ }
+ for(const item of Object.values(A.piecesOf(s,armour)))item.hp=Math.max(0,item.hp-Math.max(1,Math.round(COMPONENTS[item.model].pi*wear)));
+ const credits=won?r.credits:r.failCredits,data=won?r.data:r.failData;
+ s.credits+=credits;s.data+=data;
+ for(const [material,n] of Object.entries(haul.cargo))if(n>0)s.deliveries[material]=(s.deliveries[material]||0)+n;
+ s.expeditions=s.expeditions.filter(e=>e!==x);
+ s.reports.unshift({at:x.endsAt,id:x.id,difficulty:x.difficulty,armour:armour.name,won,wear,credits,data,cargo:haul.cargo,component});s.reports=s.reports.slice(0,REPORTS);
+ s.log.unshift({at:s.now,message:'Spedizione '+MISSIONS[x.id].category.toLowerCase()+' '+(x.difficulty===1?'I':'II')+': '+(won?'riuscita':'fallita')+' · +'+credits+' crediti'+(data?', +'+data+' dati':'')+'.'});s.log=s.log.slice(0,32);
+}
+const REPORTS=6;
+export function validExpeditions(s){
+ const nat=n=>Number.isSafeInteger(n)&&n>=0,record=o=>o!==null&&typeof o==='object'&&!Array.isArray(o),unique=xs=>new Set(xs).size===xs.length;
+ const known=x=>record(x)&&Object.hasOwn(MISSIONS,x.id)&&Number.isInteger(x.difficulty)&&Object.hasOwn(MISSION_HUB,x.difficulty);
+ if(!Array.isArray(s.expeditions)||!Array.isArray(s.reports)||s.reports.length>REPORTS||!nat(s.nextExpedition)||s.nextExpedition<1||s.expeditions.length>expeditionSlots(s))return false;
+ if(!s.expeditions.every(x=>known(x)&&Object.hasOwn(EXPEDITION.need,x.id)&&nat(x.uid)&&x.uid>0&&x.uid<s.nextExpedition&&A.armourOf(s,x.armour)&&!(s.mission?.status==='active'&&s.mission.armour===x.armour)&&Number.isFinite(x.startedAt)&&x.startedAt>=0&&x.startedAt<=s.now&&x.endsAt>s.now&&x.endsAt===x.startedAt+EXPEDITION.minutes[x.difficulty-1]*60000))return false;
+ if(!unique(s.expeditions.map(x=>x.uid))||!unique(s.expeditions.map(x=>x.armour)))return false;
+ return s.reports.every(r=>known(r)&&Number.isFinite(r.at)&&typeof r.armour==='string'&&typeof r.won==='boolean'&&Object.values(EXPEDITION.wear).includes(r.wear)&&nat(r.credits)&&nat(r.data)&&record(r.cargo)&&Object.entries(r.cargo).every(([m,n])=>Object.hasOwn(MATERIALS,m)&&nat(n))&&(r.component===null||Object.hasOwn(COMPONENTS,r.component)));
 }
 function foundPart(s,m){
  if(random(s)>=FOUND_CHANCE[m.difficulty-1])return null;

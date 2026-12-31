@@ -1,5 +1,5 @@
-export const VERSION='0.4.0';
-export const GDD_VERSION='0.190.0';
+export const VERSION='0.6.0';
+export const GDD_VERSION='0.192.0';
 export const MAX_HUB=5;
 export const grams=kg=>Math.round(kg*1000);
 export const INITIAL={credits:3000,data:100,stock:{steel:100000,copper:30000,lithium:5000}};
@@ -25,7 +25,7 @@ export const BUILDINGS={
  structural:b('Officina strutturale','Ricerca di telai e strutture.',3,'INF-031',[450,15,5],10,[3]),
  maintenance:b('Officina di manutenzione','Due riparazioni simultanee per livello.',3,'INF-032',[400,15,5],10,[3]),
  energyLab:b('Laboratorio energetico','Ricerca di sistemi energetici.',4,'INF-033',[600,20,10],15,[4]),
- logistics:b('Centro logistico','Infrastruttura per le spedizioni (modulo futuro).',4,'INF-034',[450,15,5],10,[4]),
+ logistics:b('Centro logistico','Una spedizione automatica simultanea per livello.',4,'INF-034',[450,15,5],10,[4]),
  robotics:b('Laboratorio robotico','Ricerca degli attuatori.',5,'INF-035',[700,20,10],15,[5]),
  recycling:b('Centro di riciclaggio','Recupera i materiali dei componenti: 30% al livello 1, +5 punti per livello.',5,'INF-036',[450,15,5],10,[5])
 };
@@ -139,6 +139,9 @@ export const MISSIONS={
  recovery:{name:'Deposito abbandonato',category:'Recupero tecnologico',goal:'Apri 2 contenitori e torna all’uscita.',bonus:'Apri il terzo contenitore.',need:2,credits:[375,675],data:[25,50],loot:[18,30],enemies:[['scout'],['scout']]},
  combat:{name:'Zona ostile',category:'Combattimento',goal:'Neutralizza tutti i nemici.',bonus:'Vinci senza pezzi strutturali a zero.',credits:[750,1350],data:[0,0],loot:[9,15]}
 };
+// Science has no approved thresholds yet: it stays closed.
+export const EXPEDITION={minutes:[5,7],share:.6,failShare:.25,minFit:.6,wear:{great:.01,good:.02,risky:.05,failed:.15},
+ need:{extraction:{gather:[10,16]},recovery:{recovery:[.4,.45]},combat:{damage:[30,42],hp:[250,350]}}};
 export const MISSION_HUB={1:1,2:4};
 export const MAP_SIZE=10;
 export const DEPOSIT=10000,GATHER_STEP=5000;

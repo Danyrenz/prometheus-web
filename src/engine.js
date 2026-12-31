@@ -25,7 +25,7 @@ export function createGame(now=Date.now()){
  buildings:Object.fromEntries(Object.entries(BUILDINGS).map(([id,b])=>[id,b.initial])),
  departments:Object.fromEntries(Object.keys(DEPARTMENTS).map(id=>[id,0])),
  allocation:{metal:{ironOre:75,copperOre:25},mineral:{coal:100},energetic:{lithiumOre:100},deep:{},exotic:{},strategic:{}},
- mineCarry:{},researched:{},items:[],nextItem:1,armours:[],nextArmour:1,mission:null,missionsDone:{},seed:Math.floor(now)>>>0,rewards:{},deliveries:{},autoTargets:{},
+ mineCarry:{},researched:{},items:[],nextItem:1,armours:[],nextArmour:1,mission:null,expeditions:[],nextExpedition:1,reports:[],missionsDone:{},seed:Math.floor(now)>>>0,rewards:{},deliveries:{},autoTargets:{},
  jobs:[],nextJob:1,log:[{at:now,message:'Nuova partita: Centro di comando operativo.'}]};
 }
 export function serialize(s){return JSON.stringify(s);}
@@ -33,6 +33,8 @@ export function serialize(s){return JSON.stringify(s);}
 // is filled in by migrate(), while one of these missing means the save is damaged.
 const ORIGINAL_BUILDINGS=['command','power','hangar','warehouse','assembly','dataCenter','furnace','mine','structural','maintenance','energyLab','logistics','robotics','recycling'];
 function migrate(s){
+ // Up to 0.4.0 there were no expeditions.
+ if(!Object.hasOwn(s,'expeditions'))s={...s,expeditions:[],nextExpedition:1,reports:[]};
  const added=Object.keys(BUILDINGS).filter(id=>!ORIGINAL_BUILDINGS.includes(id)&&!Object.hasOwn(s.buildings,id));
  return added.length?{...s,buildings:{...s.buildings,...Object.fromEntries(added.map(id=>[id,BUILDINGS[id].initial]))}}:s;
 }
@@ -65,7 +67,7 @@ export function restore(raw){
   if(!completeMap(s.allocation,DEPARTMENTS,(alloc,id)=>record(alloc)&&Object.entries(alloc).every(([material,n])=>DEPARTMENTS[id].resources.includes(material)&&nat(n)&&n<=100)&&(Object.keys(alloc).length===0||sum(Object.values(alloc))===100)))return null;
   if(!quantities(s.stock)||!quantities(s.deliveries)||!known(s.mineCarry,MATERIALS,n=>time(n)&&n<=1)||!flags(s.researched,RESEARCH)||!flags(s.rewards,REWARDS))return null;
   if(!validArmours(s)||!nat(s.seed)||s.seed>=2**32)return null;
-  if(!record(s.missionsDone)||!Object.entries(s.missionsDone).every(([key,n])=>{const [id,d]=key.split(':');return Object.hasOwn(MISSIONS,id)&&Object.hasOwn(MISSION_HUB,d)&&positive(n);})||!M.validMission(s))return null;
+  if(!record(s.missionsDone)||!Object.entries(s.missionsDone).every(([key,n])=>{const [id,d]=key.split(':');return Object.hasOwn(MISSIONS,id)&&Object.hasOwn(MISSION_HUB,d)&&positive(n);})||!M.validMission(s)||!M.validExpeditions(s))return null;
   if(!known(s.autoTargets,RECIPES,positive)||!positive(s.nextJob)||!Array.isArray(s.log)||!s.log.every(x=>record(x)&&time(x.at)&&typeof x.message==='string')||!Array.isArray(s.jobs))return null;
   const catalogs={build:BUILDINGS,department:DEPARTMENTS,research:RESEARCH,process:RECIPES,part:COMPONENTS,repair:Object.fromEntries(s.items.map(i=>[i.uid,i]))};
   const uids=new Set();
@@ -280,7 +282,7 @@ export function describeRepair(s,id){
  const p=COMPONENTS[item.model],missing=1-item.hp/p.pi,level=s.buildings.maintenance;
  if(missing<=0)return {locked:'Integrità già piena.'};
  const holder=A.holderOf(s,item.uid);
- if(holder&&s.mission?.status==='active'&&s.mission.armour===holder.uid)return {locked:'Armatura in missione.'};
+ const away=holder&&A.awayReason(s,holder);if(away)return {locked:away};
  if(!level&&p.unlock)return {locked:'Richiede l’Officina di manutenzione.'};
  const d=Math.max(0,level-1),cost=missing*(1-.05*d);
  const materials=Object.fromEntries(Object.entries(p.materials).map(([m,n])=>[m,Math.round(n*.2*cost)]).filter(([,n])=>n>0));
@@ -461,7 +463,7 @@ export function advance(s,target=Date.now()){
  settle(s);
  let count=0;
  while(s.now<target){
-  const nextCompletion=Math.min(Infinity,...s.jobs.filter(active).map(j=>j.endsAt));
+  const nextCompletion=Math.min(Infinity,...s.jobs.filter(active).map(j=>j.endsAt),...s.expeditions.map(x=>x.endsAt));
   const nextWake=earliestMiningWake(s);
   let next=Math.min(target,nextCompletion,nextWake);
   if(next<s.now)next=s.now;
@@ -469,6 +471,7 @@ export function advance(s,target=Date.now()){
   collectMining(s,next-s.now);s.now=next;
   // Deterministic simultaneous completion order.
   for(const j of s.jobs.filter(x=>active(x)&&x.endsAt<=s.now).sort((a,b)=>a.endsAt-b.endsAt||a.uid-b.uid))complete(s,j);
+  for(const x of s.expeditions.filter(x=>x.endsAt<=s.now))M.completeExpedition(s,x);
   settle(s);
   if(++count>100000)throw Error('Limite di eventi offline raggiunto; stato conservato.');
  }
@@ -482,7 +485,6 @@ export function setAutoTarget(s,id,target){
  settle(s);return ok(target?'Scorta obiettivo attivata.':'Produzione automatica disattivata.');
 }
 const repairing=(s,uid)=>pendingKey(s,'repair',String(uid));
-const onMission=(s,armour)=>s.mission?.status==='active'&&s.mission.armour===armour.uid;
 // Best available spare for every slot: ordinary before rudimentary, then the most intact.
 export function spareSet(s){
  const spare=spareItems(s).filter(i=>!repairing(s,i.uid)&&installable(s,i));
@@ -502,7 +504,7 @@ export function assembleArmour(s){
 export function installItem(s,armourUid,itemUid){
  const armour=A.armourOf(s,armourUid),item=A.itemOf(s,itemUid);
  if(!armour||!item)return fail('Componente non disponibile.');
- if(onMission(s,armour))return fail('Armatura in missione.');
+ const away=A.awayReason(s,armour);if(away)return fail(away);
  if(A.holderOf(s,itemUid))return fail('Componente già installato.');
  if(repairing(s,itemUid))return fail('Componente in riparazione.');
  if(!installable(s,item))return fail('Richiede '+RESEARCH[COMPONENTS[item.model].unlock].name+'.');
