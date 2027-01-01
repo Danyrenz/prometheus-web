@@ -28,6 +28,17 @@ export function mapZoomLimits(width,height){
  const fit=Math.min(width/MAP.width,height/MAP.height);
  return {fit,maxFactor:3.5};
 }
+// Keep the entire playable map at its original aspect ratio. The SVG canvas
+// expands into the remaining viewport, showing only continuation of the terrain.
+export function mapCamera(viewWidth,viewHeight,factor=1){
+ const {fit,maxFactor}=mapZoomLimits(viewWidth,viewHeight);
+ factor=Math.max(1,Math.min(maxFactor,factor));
+ const zoom=fit*factor,mapWidth=MAP.width*zoom,mapHeight=MAP.height*zoom;
+ const width=Math.max(viewWidth,mapWidth),height=Math.max(viewHeight,mapHeight);
+ const offsetX=(width-mapWidth)/2,offsetY=(height-mapHeight)/2;
+ const viewBox=[-offsetX/zoom,-offsetY/zoom,width/zoom,height/zoom];
+ return {factor,zoom,maxFactor,mapWidth,mapHeight,width,height,offsetX,offsetY,viewBox,viewWidth,viewHeight};
+}
 // The 30 HUB levels share six architectural stages. Levels 1–5 may have minor initial-stage variants.
 export const HUB_STAGES=[
  {start:1,end:5,name:"Officina sperimentale"},
@@ -210,7 +221,23 @@ export const CONTACT_EDGES={
  'warehouse-3':[993,766,810,850,900,939,983,990,977,956,939,921,900,879,859,838,818,800],
  'warehouse-4':[992,739,784,824,870,909,954,992,981,954,939,916,897,874,852,826,807,785],
 };
-const DEFS='<defs>'+['iron','steel','titanium','copper','rust','ore','graphite','glass','warm'].map(c=>'<linearGradient id="m-'+c+'"><stop stop-color="'+shade(c,.95)+'"/><stop offset=".3" stop-color="'+shade(c,1.35)+'"/><stop offset="1" stop-color="'+shade(c,.5)+'"/></linearGradient>').join('')+
+const terrainExtension='<image id="base-terrain-raster" href="./assets/hub-base.webp" width="'+MAP.width+'" height="'+MAP.height+'" preserveAspectRatio="none"/>'+
+ '<pattern id="base-terrain-extension" patternUnits="userSpaceOnUse" width="'+(MAP.width*2)+'" height="'+(MAP.height*2)+'">'+
+ '<use href="#base-terrain-raster" xlink:href="#base-terrain-raster"/>'+
+ '<use href="#base-terrain-raster" xlink:href="#base-terrain-raster" transform="translate('+(MAP.width*2)+' 0) scale(-1 1)"/>'+
+ '<use href="#base-terrain-raster" xlink:href="#base-terrain-raster" transform="translate(0 '+(MAP.height*2)+') scale(1 -1)"/>'+
+ '<use href="#base-terrain-raster" xlink:href="#base-terrain-raster" transform="translate('+(MAP.width*2)+' '+(MAP.height*2)+') scale(-1 -1)"/></pattern>'+
+ // The fence has opposite slopes above and below the courtyard. Correct the
+ // reflected strips along those slopes so the receding sides continue naturally.
+ [['left-upper',-.96,0],['left-lower',.96,0],['right-upper',.96,-.96*MAP.width],['right-lower',-.96,.96*MAP.width]].map(([id,k,y])=>'<pattern id="terrain-'+id+'" href="#base-terrain-extension" xlink:href="#base-terrain-extension" patternTransform="matrix(1 '+k+' 0 1 0 '+y+')"/>').join('')+
+ '<linearGradient id="terrain-side-blend" x1="0" y1="0" x2="0" y2="1"><stop offset=".37" stop-color="black"/><stop offset=".63" stop-color="white"/></linearGradient>'+
+ '<mask id="terrain-lower-mask" maskUnits="userSpaceOnUse" x="-260" y="0" width="1480" height="'+MAP.height+'"><rect x="-260" y="0" width="1480" height="'+MAP.height+'" fill="url(#terrain-side-blend)"/></mask>';
+const terrainSides=()=>{
+ const side=(id)=>'<rect data-terrain-side="'+id+'" x="0" y="0" width="0" height="'+MAP.height+'" fill="url(#terrain-'+id+'-upper)"/>'+
+ '<rect data-terrain-side="'+id+'" x="0" y="0" width="0" height="'+MAP.height+'" fill="url(#terrain-'+id+'-lower)" mask="url(#terrain-lower-mask)"/>';
+ return '<g id="base-terrain-sides" display="none" aria-hidden="true" pointer-events="none">'+side('left')+side('right')+'</g>';
+};
+const DEFS='<defs>'+terrainExtension+['iron','steel','titanium','copper','rust','ore','graphite','glass','warm'].map(c=>'<linearGradient id="m-'+c+'"><stop stop-color="'+shade(c,.95)+'"/><stop offset=".3" stop-color="'+shade(c,1.35)+'"/><stop offset="1" stop-color="'+shade(c,.5)+'"/></linearGradient>').join('')+
  [['warm','#ffd08a'],['hot','#ff9a55'],['cyan','#8ff5ee']].map(([id,c])=>'<radialGradient id="g-'+id+'"><stop stop-color="'+c+'" stop-opacity=".95"/><stop offset=".25" stop-color="'+c+'" stop-opacity=".45"/><stop offset="1" stop-color="'+c+'" stop-opacity="0"/></radialGradient>').join('')+
  '<filter id="contact-soft" x="-35%" y="-120%" width="180%" height="340%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="3.8"/></filter><filter id="contact-tight" x="-20%" y="-65%" width="150%" height="230%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="1.25"/></filter></defs>';
 // The base plate of every picture is as wide as its lot; the command centre is larger.
@@ -324,7 +351,7 @@ function foundation(id,w,built=false){
 }
 function terrain(){
  const pad='<g transform="translate(760 174) scale(.77)">'+ellipse(50,50,0,40,'#333b3a',' fill-opacity=".73" stroke="#c2a676" stroke-width="2"')+ellipse(50,50,0,31,'none',' stroke="#d5d8ce" stroke-width="1.4" stroke-dasharray="7 5"')+line([[38,36],[38,64]],'titanium',3)+line([[62,36],[62,64]],'titanium',3)+line([[38,50],[62,50]],'titanium',3)+[[50,10],[90,50],[50,90],[10,50]].map(([x,y])=>lamp(x,y,1,7)).join('')+'</g>';
- return '<image href="./assets/hub-base.webp" width="'+MAP.width+'" height="'+MAP.height+'" preserveAspectRatio="none"/><g class="base-roads" pointer-events="none" aria-hidden="true">'+ROADS.map(roadPath).join('')+'</g>'+pad+
+ return '<rect id="base-terrain-fill" x="0" y="0" width="'+MAP.width+'" height="'+MAP.height+'" fill="url(#base-terrain-extension)" pointer-events="none"/>'+terrainSides()+'<image href="./assets/hub-base.webp" width="'+MAP.width+'" height="'+MAP.height+'" preserveAspectRatio="none"/><g class="base-roads" pointer-events="none" aria-hidden="true">'+ROADS.map(roadPath).join('')+'</g>'+pad+
  '<g class="base-details" aria-hidden="true">'+[[114,394,'barrier'],[359,270,'crate'],[123,649,'crate'],[325,685,'barrier'],[852,420,'cable'],[713,396,'cable'],[558,647,'barrier'],[706,762,'crate'],[366,890,'barrier'],[578,932,'crate']].map(([x,y,kind])=>service(x,y,kind)).join('')+'</g>';
 }
 const outline=(w,fill,stroke,dash,opacity=1)=>poly([[0,0],[w,0],[w,w],[0,w]],fill,' fill-opacity="'+opacity+'" stroke="'+stroke+'" stroke-width="1.6"'+(dash?' stroke-dasharray="6 5"':''));
@@ -354,5 +381,5 @@ export function baseMap(lots,{selected='',target='',level=1}={}){
    (lot.level?'<circle cx="'+n(left+4)+'" r="18"/><text class="lot-level" x="'+n(left+4)+'" y="7" text-anchor="middle">'+lot.level+'</text>':'')+
    (running?'<rect class="bar" x="-40" y="17" width="80" height="6" rx="3"/><rect class="bar-done" x="-40" y="17" width="'+n(80*Math.min(1,lot.done||0))+'" height="6" rx="3" data-map-bar="'+lot.uid+'"/>':'')+'</g>';
  }
- return '<svg id="base-map" viewBox="0 0 '+MAP.width+' '+MAP.height+'" role="group" aria-label="Mappa della base, HUB '+level+'">'+DEFS+'<g aria-hidden="true">'+terrain()+foundations+contacts+'</g>'+ground+labels+'</svg>';
+ return '<svg id="base-map" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 '+MAP.width+' '+MAP.height+'" role="group" aria-label="Mappa della base, HUB '+level+'">'+DEFS+'<g aria-hidden="true">'+terrain()+foundations+contacts+'</g>'+ground+labels+'</svg>';
 }

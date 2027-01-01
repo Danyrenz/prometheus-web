@@ -197,27 +197,45 @@ function renderHub(){
  jobs+'<div id="base-scroll" class="base-scroll">'+B.baseMap(baseLots(),{selected:sheet==='lot'?lotId:'',target:goal.kind==='build'?goal.id:'',level})+'</div>'+
  (sheet?hubSheet(built):'<div class="goal-bar"><div class="goal"><div class="goal-copy"><span class="tiny">PROSSIMO OBIETTIVO</span><h3>'+esc(goal.text)+'</h3><p>'+esc(goal.desc)+'</p>'+goalDetails(goal)+'</div>'+goalAction(goal)+'</div></div>')+'</section>';
 }
-// Map camera: 1× always means the complete visible map, never a cropped cover view.
+// Map camera: 1× means the complete playable area. The terrain-only margins
+// expand to meet the viewport instead of exposing the dark interface background.
 const mapBox=()=>document.querySelector('#base-scroll');
 function readMap(){
- const el=mapBox(),svg=el?.firstElementChild;
- if(!el||!mapView||!svg?.clientWidth||!svg.clientHeight)return;
- const left=Math.max(0,(el.clientWidth-svg.clientWidth)/2),top=Math.max(0,(el.clientHeight-svg.clientHeight)/2);
- Object.assign(mapView,{x:(el.scrollLeft+el.clientWidth/2-left)/svg.clientWidth,y:(el.scrollTop+el.clientHeight/2-top)/svg.clientHeight});
+ const el=mapBox(),svg=el?.firstElementChild,cam=mapView?.camera;
+ if(!el||!cam||!svg?.clientWidth||!svg.clientHeight)return;
+ Object.assign(mapView,{
+  x:Math.max(0,Math.min(1,(el.scrollLeft+cam.viewWidth/2-cam.offsetX)/cam.mapWidth)),
+  y:Math.max(0,Math.min(1,(el.scrollTop+cam.viewHeight/2-cam.offsetY)/cam.mapHeight))
+ });
 }
 function applyMap(){
  const el=mapBox();if(!el?.clientWidth||!el.clientHeight||!el.firstElementChild)return;
- const {fit,maxFactor}=B.mapZoomLimits(el.clientWidth,el.clientHeight);
  mapView||={factor:1,x:.5,y:.5};
- mapView.factor=Math.max(1,Math.min(maxFactor,mapView.factor));
- mapView.zoom=fit*mapView.factor;
- const svg=el.firstElementChild,w=B.MAP.width*mapView.zoom,h=B.MAP.height*mapView.zoom;
- svg.style.width=w+'px';svg.style.height=h+'px';
- const left=Math.max(0,(el.clientWidth-w)/2),top=Math.max(0,(el.clientHeight-h)/2);
- el.scrollLeft=Math.max(0,mapView.x*w+left-el.clientWidth/2);el.scrollTop=Math.max(0,mapView.y*h+top-el.clientHeight/2);
+ const cam=B.mapCamera(el.clientWidth,el.clientHeight,mapView.factor);
+ Object.assign(mapView,{factor:cam.factor,zoom:cam.zoom,camera:cam});
+ if(cam.factor===1)Object.assign(mapView,{x:.5,y:.5});
+ const svg=el.firstElementChild;
+ svg.style.width=cam.width+'px';svg.style.height=cam.height+'px';
+ const bounds=cam.viewBox;
+ svg.setAttribute('viewBox',bounds.join(' '));
+ const fill=svg.querySelector('#base-terrain-fill');
+ if(fill){
+  for(const [key,value] of ['x','y','width','height'].map((key,i)=>[key,bounds[i]]))fill.setAttribute(key,String(value));
+ }
+ const sides=svg.querySelector('#base-terrain-sides'),sideWidth=Math.max(0,-bounds[0]);
+ if(sides){
+  const narrow=sideWidth>.01&&sideWidth<=250;
+  sides.setAttribute('display',narrow?'inline':'none');
+  if(narrow)for(const edge of sides.querySelectorAll('[data-terrain-side]')){
+   edge.setAttribute('x',String(edge.getAttribute('data-terrain-side')==='left'?-sideWidth:B.MAP.width));
+   edge.setAttribute('width',String(sideWidth));
+  }
+ }
+ el.scrollLeft=Math.max(0,Math.min(cam.width-cam.viewWidth,mapView.x*cam.mapWidth+cam.offsetX-cam.viewWidth/2));
+ el.scrollTop=Math.max(0,Math.min(cam.height-cam.viewHeight,mapView.y*cam.mapHeight+cam.offsetY-cam.viewHeight/2));
  const out=document.querySelector('[data-action="zoom"][data-id="out"]'),inside=document.querySelector('[data-action="zoom"][data-id="in"]');
  if(out)out.disabled=mapView.factor<=1.001;
- if(inside)inside.disabled=mapView.factor>=maxFactor-.001;
+ if(inside)inside.disabled=mapView.factor>=cam.maxFactor-.001;
 }
 function zoomMap(factor){readMap();if(!mapView)return;mapView.factor*=factor;applyMap();readMap();}
 function selectLot(id){
@@ -228,7 +246,7 @@ function selectLot(id){
  const el=mapBox();if(!el?.clientWidth)return;
  if(!mapView||mapView.factor<=1)return;
  const {x,y}=B.lotPosition(id);
- el.scrollTo({left:x*mapView.zoom-el.clientWidth/2,top:(y+60)*mapView.zoom-el.clientHeight/2,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+ el.scrollTo({left:x*mapView.zoom+mapView.camera.offsetX-el.clientWidth/2,top:(y+60)*mapView.zoom+mapView.camera.offsetY-el.clientHeight/2,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
 }
 function closeSheet(){sheet='';lotId='';render(true);}
 function refreshExpeditions(){
