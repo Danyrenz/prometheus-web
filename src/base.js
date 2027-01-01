@@ -3,17 +3,26 @@ import {BUILDINGS,DEPARTMENTS} from './data.js';
 // A building picture depends only on the saved level, never on a running upgrade.
 // Lots and building sites use local ground units: x runs down-right, y runs down-left, z runs up.
 export const MAP={width:960,height:1100};
-const CELL=160,ROW=92,LOT=.96,TOP={x:480,y:162};
-// A central command plaza, two working wings and separate rear/front expansion lots.
+const LOT=.96;
+// A real industrial campus: irregular groups of work sites, not a regular grid.
+// x,y locate the centre of a plot on the photographed ground; size is its visual tier.
 export const LOTS={
- mine:{col:-2,row:0,label:'Miniera'},furnace:{col:0,row:0,label:'Altoforno'},
- structural:{col:-1,row:1,label:'Strutturale'},energyLab:{col:1,row:1,label:'Lab. energia'},
- power:{col:-2,row:2,label:'Centrale'},warehouse:{col:2,row:2,label:'Magazzino'},
- command:{col:0,row:2,size:2,label:'Comando'},
- assembly:{col:-2,row:4,label:'Assemblaggio'},hangar:{col:2,row:4,label:'Hangar'},
- robotics:{col:-1,row:5,label:'Lab. robotico'},maintenance:{col:1,row:5,label:'Manutenzione'},
- logistics:{col:-2,row:6,label:'Logistica'},dataCenter:{col:0,row:6,label:'Centro dati'},recycling:{col:2,row:6,label:'Riciclo'}
+ mine:{x:250,y:245,district:'industry',label:'Miniera'},
+ furnace:{x:445,y:170,district:'industry',label:'Altoforno'},
+ power:{x:180,y:420,district:'industry',label:'Centrale'},
+ assembly:{x:225,y:590,district:'industry',label:'Assemblaggio'},
+ recycling:{x:190,y:735,district:'industry',label:'Riciclo'},
+ structural:{x:625,y:210,district:'research',label:'Strutturale'},
+ energyLab:{x:790,y:330,district:'research',label:'Lab. energia'},
+ dataCenter:{x:750,y:490,district:'research',label:'Centro dati'},
+ robotics:{x:800,y:660,district:'research',label:'Lab. robotico'},
+ command:{x:475,y:480,size:2,district:'command',label:'Comando'},
+ warehouse:{x:600,y:705,district:'logistics',label:'Magazzino'},
+ logistics:{x:375,y:765,district:'logistics',label:'Logistica'},
+ hangar:{x:460,y:930,district:'logistics',label:'Hangar'},
+ maintenance:{x:655,y:870,district:'logistics',label:'Manutenzione'}
 };
+export const DISTRICTS={industry:'#c18c51',research:'#72a9b0',logistics:'#abb198',command:'#e3ae6e'};
 // Fit the entire map inside the available viewport; zoom is always relative to this overview.
 export function mapZoomLimits(width,height){
  const fit=Math.min(width/MAP.width,height/MAP.height);
@@ -41,8 +50,8 @@ export function stageOf(id,level,departments={}){
  return level>=10?4:level>=6?3:level>=4?2:1;
 }
 const n=v=>Math.round(v*10)/10;
-// Slightly steeper projected ground axes match the taller terrain viewport.
-const WIDE=.866,FLAT=.5;
+// Ground axes follow the roughly 26-degree paved plaza and perimeter walls.
+const WIDE=1,FLAT=.48;
 const P=(x,y,z=0)=>[(x-y)*WIDE,(x+y)*FLAT-z];
 const pts=list=>list.map(p=>P(...p).map(n).join(',')).join(' ');
 const C={dark:'#28323a',slab:'#465058',graphite:'#45535e',iron:'#66737c',steel:'#8796a0',titanium:'#b3c0c8',copper:'#b06d3c',rust:'#8a5a3e',ore:'#6d5a4c',glass:'#3f8ea0',warm:'#ffc772',hot:'#ff8a3c',cyan:'#7fe3dc',hole:'#141b21'};
@@ -61,7 +70,7 @@ const box=(x,y,z,w,d,h,color)=>
  poly([[x,y,z+h],[x+w,y,z+h],[x+w,y+d,z+h],[x,y+d,z+h]],shade(color,1.24),edge(color,1.6));
 // Repeated openings on a wall: windows, vents, lights.
 const winL=(x,y,z,w,h,count,color,fill=.7,f=1)=>Array.from({length:count},(_,i)=>faceL(x+w/count*(i+(1-fill)/2),y,z,w/count*fill,h,color,f)).join('');
-const round=(cx,cy,z,r)=>{const [x,y]=P(cx,cy,z);return {x,y,rx:r*1.265,ry:r*.632};};
+const round=(cx,cy,z,r)=>{const [x,y]=P(cx,cy,z);return {x,y,rx:r*1.414,ry:r*.679};};
 const ellipse=(cx,cy,z,r,fill,extra='')=>{const e=round(cx,cy,z,r);return '<ellipse cx="'+n(e.x)+'" cy="'+n(e.y)+'" rx="'+n(e.rx)+'" ry="'+n(e.ry)+'" fill="'+fill+'"'+extra+'/>';};
 // Regular prism, optionally tapered: only the faces turned to the viewer are drawn.
 const prism=(cx,cy,z,r,h,sides,color,top=r,open=false)=>{const at=(i,q)=>{const a=(i+.5)/sides*2*Math.PI;return [cx+Math.cos(a)*q,cy+Math.sin(a)*q];};let out='';
@@ -145,7 +154,7 @@ export function spriteId(id,stage,level=0){
  return 'command-'+(stage===1&&level>=1&&level<=5?level:spec.start);
 }
 export function artOf(id,stage,level=0){
- const [href,w,h]=SPRITES[spriteId(id,stage,level)],big=id==='command',width=big?242:150,height=width*h/w*.90,bottom=big?197:98;
+ const [href,w,h]=SPRITES[spriteId(id,stage,level)],big=id==='command',width=big?300:178,height=width*h/w*.90,bottom=big?155:96;
  // Transparent corners do not take the tap: the building body does.
  const body=[[0,.8],[.4,1],[1,.72],[.82,.38],[.6,.12],[.18,.36]].map(([a,b])=>n((a-.5)*width)+','+n(bottom-height*(1-b))).join(' ');
  return '<image preserveAspectRatio="none" href="'+href+'" x="'+n(-width/2)+'" y="'+n(bottom-height)+'" width="'+width+'" height="'+n(height)+'"/><polygon class="lot-body" points="'+body+'"/>';
@@ -155,19 +164,54 @@ export function picture(id,stage,plan=false,level=0){
  const [src,w,h]=SPRITES[spriteId(id,stage,level)];
  return '<img class="lot-picture'+(plan?' plan':'')+'" src="'+src+'" width="'+w+'" height="'+h+'" alt="">';
 }
-const cellPos=(col,row)=>[TOP.x+col*CELL*WIDE,TOP.y+row*ROW];
+// These are ground-plane footprints, independent of the height of the sprite.
 export function lotPosition(id){
- const lot=LOTS[id],size=lot.size||1,[x,y]=cellPos(lot.col,lot.row+size-1),middle=y+CELL*FLAT;
- return {x,y:middle-100*LOT*FLAT*size,size,labelY:middle+(size>1?110:57)};
+ const lot=LOTS[id],size=lot.size||1,w=size>1?160:100,half=w*FLAT*LOT;
+ return {x:lot.x,y:lot.y-half,centerY:lot.y,w,size,rx:w*WIDE*LOT,ry:half,labelY:lot.y+half+21};
 }
-// The plaza is a picture of its own: no building is part of it.
+// Roads sit in the same flat projected plane as the lots. Paths are decorative, not gameplay nodes.
+export const ROADS=[
+ {id:'command-loop',path:'M 475 380 L 685 480 L 475 580 L 265 480 Z',major:true},
+ {id:'industry-north',path:'M 475 380 L 280 286 L 120 363'},
+ {id:'industry-south',path:'M 265 480 L 140 540 L 96 519'},
+ {id:'research-north',path:'M 475 380 L 590 325 L 735 255'},
+ {id:'research-east',path:'M 685 480 L 825 413 L 884 441'},
+ {id:'logistics-avenue',path:'M 475 580 L 350 640 L 480 702 L 590 755 L 713 814',major:true},
+ {id:'logistics-front',path:'M 590 755 L 480 808 L 362 865 L 438 901'},
+ {id:'industry-front',path:'M 350 640 L 230 698 L 149 659'},
+ {id:'research-south',path:'M 685 480 L 834 552 L 867 568'},
+];
+const roadPath=({id,path,major})=>{
+ const width=major?29:22;
+ return '<g data-road="'+id+'"><path d="'+path+'" fill="none" stroke="#2c3231" stroke-opacity=".27" stroke-width="'+(width+8)+'" stroke-linejoin="round" stroke-linecap="round"/>'+ 
+ '<path d="'+path+'" fill="none" stroke="#b4aa91" stroke-opacity=".49" stroke-width="'+(width+3)+'" stroke-linejoin="round" stroke-linecap="round"/>'+ 
+ '<path d="'+path+'" fill="none" stroke="#515451" stroke-opacity=".72" stroke-width="'+width+'" stroke-linejoin="round" stroke-linecap="round"/>'+ 
+ '<path d="'+path+'" fill="none" stroke="'+(major?'#d7bc83':'#c6c2ab')+'" stroke-opacity=".65" stroke-width="1.7" stroke-dasharray="12 10" stroke-linejoin="round"/></g>';
+};
+// Discreet services (pallets, barriers, cable boxes), sized to the same ground plane.
+function service(x,y,type='crate'){
+ let art='';
+ if(type==='crate')art=box(0,0,0,15,12,10,'ore')+box(18,0,0,12,12,8,'graphite')+line([[0,15,1],[30,15,1]],'iron',2);
+ if(type==='barrier')art=box(0,0,0,28,5,5,'graphite')+box(2,0,5,8,5,2,'warm')+box(18,0,5,8,5,2,'warm');
+ if(type==='cable')art=box(0,0,0,11,15,7,'iron')+line([[5,15,1],[5,30,1],[27,30,1]],'copper',2)+lamp(5,6,8,4,'cyan');
+ return '<g transform="translate('+x+' '+y+')" opacity=".88">'+art+'</g>';
+}
+// Paving and marked footprints provide one district aesthetic for all four architectural stages.
+function foundation(id,w){
+ const col=DISTRICTS[LOTS[id].district];
+ const outer=poly([[-5,-5],[w+5,-5],[w+5,w+5],[-5,w+5]],'#302f2a',' fill-opacity=".5" stroke="#403c31" stroke-width="1.5"');
+ const slab=poly([[0,0],[w,0],[w,w],[0,w]],'#9f9986',' fill-opacity=".31" stroke="#a9a28d" stroke-opacity=".85" stroke-width="1.3"');
+ // Two contrasting curb panels at the front of each plot, rather than a floating black square.
+ const curb=poly([[0,w-4],[w,w-4],[w,w],[0,w]],col,' fill-opacity=".65"')+poly([[w-4,0],[w,0],[w,w],[w-4,w]],col,' fill-opacity=".65"');
+ let corners='';for(const [x,y] of [[5,5],[w-10,5],[5,w-10],[w-10,w-10]])corners+=poly([[x,y],[x+5,y],[x+5,y+5],[x,y+5]],'#ded4b2',' fill-opacity=".8"');
+ return outer+slab+curb+corners;
+}
 function terrain(){
- const [px,py]=cellPos(2,0);
- // Landing pad: decoration on the only cell without a lot.
- const pad='<g transform="translate('+n(px)+' '+n(py+(CELL-100*LOT)*FLAT)+') scale('+LOT+')">'+ellipse(50,50,0,40,'#20262a',' fill-opacity=".45" stroke="'+C.copper+'" stroke-width="1.6"')+ellipse(50,50,0,31,'none',' stroke="#b3c0c8" stroke-width="1" stroke-dasharray="7 5"')+line([[38,36],[38,64]],'titanium',3)+line([[62,36],[62,64]],'titanium',3)+line([[38,50],[62,50]],'titanium',3)+[[50,10],[90,50],[50,90],[10,50]].map(([x,y])=>lamp(x,y,1,7)).join('')+'</g>';
- return '<image href="./assets/hub-base.webp" width="'+MAP.width+'" height="'+MAP.height+'" preserveAspectRatio="none"/>'+pad;
+ const pad='<g transform="translate(760 174) scale(.77)">'+ellipse(50,50,0,40,'#333b3a',' fill-opacity=".73" stroke="#c2a676" stroke-width="2"')+ellipse(50,50,0,31,'none',' stroke="#d5d8ce" stroke-width="1.4" stroke-dasharray="7 5"')+line([[38,36],[38,64]],'titanium',3)+line([[62,36],[62,64]],'titanium',3)+line([[38,50],[62,50]],'titanium',3)+[[50,10],[90,50],[50,90],[10,50]].map(([x,y])=>lamp(x,y,1,7)).join('')+'</g>';
+ return '<image href="./assets/hub-base.webp" width="'+MAP.width+'" height="'+MAP.height+'" preserveAspectRatio="none"/><g class="base-roads" pointer-events="none" aria-hidden="true">'+ROADS.map(roadPath).join('')+'</g>'+pad+
+ '<g class="base-details" aria-hidden="true">'+[[114,394,'barrier'],[359,270,'crate'],[123,649,'crate'],[325,685,'barrier'],[852,420,'cable'],[713,396,'cable'],[558,647,'barrier'],[706,762,'crate'],[366,890,'barrier'],[578,932,'crate']].map(([x,y,kind])=>service(x,y,kind)).join('')+'</g>';
 }
-const shadow=big=>'<ellipse cx="0" cy="'+(big?150:70)+'" rx="'+(big?120:75)+'" ry="'+(big?53:34)+'" fill="url(#m-shadow)"/>';
+const shadow=big=>'<ellipse cx="0" cy="'+(big?120:66)+'" rx="'+(big?148:85)+'" ry="'+(big?48:32)+'" fill="url(#m-shadow)"/>';
 const outline=(w,fill,stroke,dash,opacity=1)=>poly([[0,0],[w,0],[w,w],[0,w]],fill,' fill-opacity="'+opacity+'" stroke="'+stroke+'" stroke-width="1.6"'+(dash?' stroke-dasharray="6 5"':''));
 const frame=(w,h)=>{let out='';for(const z of [h/2,h])out+=line([[4,w-4,z],[w-4,w-4,z],[w-4,4,z]],'copper',1.5);
  for(let i=0;i<=4;i++){const a=4+(w-8)*i/4;out+=line([[a,w-4,3],[a,w-4,h]],'copper',1.7)+line([[w-4,a,3],[w-4,a,h]],'copper',1.7,.8);}return out;};
@@ -175,23 +219,24 @@ const crane=(w,h)=>line([[w*.5,8,3],[w*.5,8,h]],'warm',3)+line([[w*.5-26,8,h],[w
 const ICON={lock:'<path d="M-5 -1v-4a5 5 0 0 1 10 0v4" fill="none" stroke="#c5d0d5" stroke-width="2.4"/><rect x="-8" y="-1" width="16" height="12" rx="2" fill="#c5d0d5"/>',plus:'<circle r="14" fill="#c47a41"/><path d="M-7 0H7M0 -7V7" stroke="#fff4e6" stroke-width="3.2" stroke-linecap="round"/>'};
 // lots: {id:{level,stage,state,status,name,time,uid,done}} — state is built, work, upgrade, queued, ready or locked.
 export function baseMap(lots,{selected='',target='',level=1}={}){
- const order=Object.keys(LOTS).sort((a,b)=>LOTS[a].row+(LOTS[a].size?1:0)-LOTS[b].row-(LOTS[b].size?1:0));
- let ground='',labels='';
+ const order=Object.keys(LOTS).sort((a,b)=>LOTS[a].y-LOTS[b].y);
+ let foundations='',ground='',labels='';
  for(const id of order){
-  const lot=lots[id],pos=lotPosition(id),w=100*pos.size,mid=P(w/2,w/2);let art='';
+  const lot=lots[id],pos=lotPosition(id),w=pos.w,mid=P(w/2,w/2);let art='';
+  foundations+='<g transform="translate('+n(pos.x)+' '+n(pos.y)+') scale('+LOT+')" data-district="'+LOTS[id].district+'" pointer-events="none">'+foundation(id,w)+'</g>';
   if(lot.stage)art=shadow(pos.size>1)+artOf(id,lot.stage,lot.level)+(lot.state==='upgrade'?(pos.size>1?'<g transform="translate(0 20) scale(.8)">':'<g>')+crane(w,96*pos.size)+frame(w,24*pos.size)+'</g>':'');
   else if(lot.state==='work')art=outline(w,'#3a3029','#c47a41')+box(18,18,0,64,64,8,'slab')+crane(w,66)+frame(w,30);
-  else if(lot.state==='locked')art=outline(w,'#1f282e','#aab6bc',true,.5)+'<g transform="translate(0 '+n(mid[1]-6)+') scale(1.1)">'+ICON.lock+'</g>';
+  else if(lot.state==='locked')art=outline(w,'#343c3c','#b8bdaf',true,.44)+'<g transform="translate(0 '+n(mid[1]-6)+') scale(1.1)">'+ICON.lock+'</g>';
   else art=outline(w,'#5a3a20','#e09a5c',true,.55)+(lot.state==='queued'?'':'<g transform="translate(0 '+n(mid[1]-3)+')">'+ICON.plus+'</g>');
   const attrs=' data-action="lot" data-id="'+id+'"';
   ground+='<g class="lot is-'+lot.state+(id===selected?' selected':'')+'"'+attrs+' role="button" tabindex="0" aria-pressed="'+(id===selected)+'" aria-label="'+lot.name+', '+(lot.level?'livello '+lot.level+', ':'')+lot.status.toLowerCase()+'" transform="translate('+n(pos.x)+' '+n(pos.y)+') scale('+LOT+')">'+art+
    '<polygon class="lot-ring" points="'+pts([[-4,-4],[w+4,-4],[w+4,w+4],[-4,w+4]])+'"/></g>';
   // Name plate with the level on a round badge; works show the time left and a bar.
-  const text=LOTS[id].label,running=lot.time!==undefined,width=text.length*11+(running?91:24)+(lot.level?24:0),left=-width/2,shift=lot.level?24:0;
-  labels+='<g class="lot-label is-'+lot.state+(id===selected?' selected':'')+(id===target?' target':'')+'"'+attrs+' aria-hidden="true" transform="translate('+n(pos.x)+' '+n(pos.labelY)+')"><rect class="plate" x="'+n(left)+'" y="-15" width="'+n(width)+'" height="30" rx="6"/>'+
+  const text=LOTS[id].label,running=lot.time!==undefined,width=text.length*11.7+(running?91:24)+(lot.level?24:0),left=-width/2,shift=lot.level?24:0,labelX=Math.max(width/2+21,Math.min(MAP.width-width/2-12,pos.x));
+  labels+='<g class="lot-label is-'+lot.state+(id===selected?' selected':'')+(id===target?' target':'')+'"'+attrs+' aria-hidden="true" transform="translate('+n(labelX)+' '+n(pos.labelY)+')"><rect class="plate" x="'+n(left)+'" y="-15" width="'+n(width)+'" height="30" rx="6"/>'+
    '<text x="'+n(shift/2)+'" y="5" text-anchor="middle">'+text+(running?'<tspan class="lot-time" data-map-job="'+lot.uid+'" dx="7">'+lot.time+'</tspan>':'')+'</text>'+
    (lot.level?'<circle cx="'+n(left+4)+'" r="18"/><text class="lot-level" x="'+n(left+4)+'" y="7" text-anchor="middle">'+lot.level+'</text>':'')+
    (running?'<rect class="bar" x="-40" y="17" width="80" height="6" rx="3"/><rect class="bar-done" x="-40" y="17" width="'+n(80*Math.min(1,lot.done||0))+'" height="6" rx="3" data-map-bar="'+lot.uid+'"/>':'')+'</g>';
  }
- return '<svg id="base-map" viewBox="0 0 '+MAP.width+' '+MAP.height+'" role="group" aria-label="Mappa della base, HUB '+level+'">'+DEFS+'<g aria-hidden="true">'+terrain()+'</g>'+ground+labels+'</svg>';
+ return '<svg id="base-map" viewBox="0 0 '+MAP.width+' '+MAP.height+'" role="group" aria-label="Mappa della base, HUB '+level+'">'+DEFS+'<g aria-hidden="true">'+terrain()+foundations+'</g>'+ground+labels+'</svg>';
 }

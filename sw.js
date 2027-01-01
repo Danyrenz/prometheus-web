@@ -1,6 +1,6 @@
 /* PROMETHEUS offline shell. Player state remains in localStorage. */
 const CACHE_PREFIX='prometheus-shell-';
-const CACHE_VERSION=CACHE_PREFIX+'0.7.2';
+const CACHE_VERSION=CACHE_PREFIX+'0.7.3';
 const ASSETS=[
  './index.html','./style.css','./src/app.js','./src/data.js','./src/armour.js','./src/missions.js','./src/engine.js','./src/base.js',
  './manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png',

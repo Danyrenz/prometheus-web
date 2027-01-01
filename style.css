@@ -346,3 +346,9 @@ button.primary:hover:not(:disabled){background:linear-gradient(180deg,#efb57c,#b
  .goal-bar h3{font-size:14px}
  .hub-sheet{margin:4px 6px 6px;max-height:52%}
 }
+
+
+/* 0.7.3 — Industrial districts: paved areas, access roads and larger buildings. */
+.lot-label text{font-size:21px}
+.lot-label .lot-level{font-size:21px}
+.lot-label.is-locked{opacity:.83}
