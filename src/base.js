@@ -220,13 +220,41 @@ export function spriteId(id,stage,level=0){
  const spec=HUB_STAGES[Math.min(6,Math.max(1,stage))-1];
  return 'command-'+(stage===1&&level>=1&&level<=5?level:spec.start);
 }
-// The actual lowest opaque pixel is seated just inside the foreground edge of its plot.
-// All positions below use local plot coordinates, including the contact shadow.
+// The two lower front edges are measured with a linear fit, excluding the apex.
+const edgeFit=points=>{
+ let sx=0,sy=0,sxx=0,sxy=0;const len=points.length;
+ for(const [x,y] of points){sx+=x;sy+=y;sxx+=x*x;sxy+=x*y;}
+ const slope=(len*sxy-sx*sy)/(len*sxx-sx*sx);
+ return {slope,intercept:(sy-slope*sx)/len};
+};
+// The artwork is a 2D perspective image. A vertical affine correction makes both
+// ground axes parallel to the paved lots while preserving vertical wall edges.
 export function spriteGeometry(id,stage,level=0){
- const key=spriteId(id,stage,level),[href,w,h]=SPRITES[key],big=id==='command',width=big?300:178,height=width*h/w*.90;
- const [lowest,...profile]=CONTACT_EDGES[key],foot=2*(big?160:100)*FLAT-(big?4:3),x=-width/2,y=foot-height*lowest/1000;
- const front=profile.map((v,i)=>[x+width*(.035+.93*i/16),y+height*v/1000]);
- return {key,href,width,height,x,y,foot,front};
+ const key=spriteId(id,stage,level),[href,w,h]=SPRITES[key],big=id==='command',nominal=big?300:178,span=big?160:100;
+ const [, ...profile]=CONTACT_EDGES[key],axis=FLAT/WIDE,foot=2*span*FLAT-(big?4:3);
+ const nominalHeight=nominal*h/w*.90;
+ const samples=profile.map((v,i)=>[nominal*(.035+.93*i/16-.5),nominalHeight*v/1000]);
+ const nominalLeft=edgeFit(samples.slice(0,5)),nominalRight=edgeFit(samples.slice(-6));
+ const stretch=2*axis/(nominalLeft.slope-nominalRight.slope),skew=axis-stretch*nominalLeft.slope;
+ // Rare tall variants need a small uniform compensation to keep their roofs
+ // clear of the neighbouring buildings while retaining the two corrected slopes.
+ const compensation=Math.min(1,(big?1.13:1.15)/stretch),width=nominal*compensation,height=nominalHeight*compensation;
+ const raw=samples.map(([x,y])=>[x*compensation,y*compensation]);
+ const left=edgeFit(raw.slice(0,5)),right=edgeFit(raw.slice(-6));
+ // Keep the front corner close to the plot's middle, limited by the available width.
+ const corner=(right.intercept-left.intercept)/(left.slope-right.slope);
+ const clearance=span*WIDE-width/2-2,dx=Math.max(-clearance,Math.min(clearance,-corner));
+ const unseated=raw.map(([x,y])=>[x+dx,stretch*y+skew*x]);
+ // Centre a rectangular/asymmetric footprint in the square plot: find the
+ // vertical interval in which the measured front silhouette meets the pad.
+ const lower=Math.max(...unseated.map(([x,y])=>axis*Math.abs(x)-y));
+ const upper=Math.min(...unseated.map(([x,y])=>foot-axis*Math.abs(x)-y));
+ const dy=lower<=upper?upper:(lower+upper)/2;
+ const front=unseated.map(([x,y])=>[x,y+dy]);
+ const matrix=[1,skew,0,stretch,dx,dy];
+ const point=(x,y)=>[x+dx,stretch*y+skew*x+dy];
+ return {key,href,width,height,x:-width/2,y:0,foot,front,matrix,point,
+  axes:[stretch*left.slope+skew,stretch*right.slope+skew]};
 }
 const xy=points=>points.map(([x,y])=>n(x)+','+n(y)).join(' ');
 export function contactOf(id,stage,level=0){
@@ -241,10 +269,11 @@ export function contactOf(id,stage,level=0){
  '</g>';
 }
 export function artOf(id,stage,level=0){
- const {href,width,height,x,y}=spriteGeometry(id,stage,level);
- // Transparent corners do not take the tap: the building body does.
- const body=[[0,.8],[.4,1],[1,.72],[.82,.38],[.6,.12],[.18,.36]].map(([a,b])=>n(x+a*width)+','+n(y+height*b)).join(' ');
- return '<image preserveAspectRatio="none" href="'+href+'" x="'+n(x)+'" y="'+n(y)+'" width="'+width+'" height="'+n(height)+'"/><polygon class="lot-body" points="'+body+'"/>';
+ const {href,width,height,x,y,matrix,point}=spriteGeometry(id,stage,level);
+ // Map the tap polygon through the same perspective transformation as the artwork.
+ const body=xy([[0,.8],[.4,1],[1,.72],[.82,.38],[.6,.12],[.18,.36]].map(([a,b])=>point(x+a*width,y+height*b)));
+ const transform='matrix('+matrix.map(v=>Math.round(v*100000)/100000).join(' ')+')';
+ return '<image preserveAspectRatio="none" href="'+href+'" x="'+n(x)+'" y="'+n(y)+'" width="'+n(width)+'" height="'+n(height)+'" transform="'+transform+'"/><polygon class="lot-body" points="'+body+'"/>';
 }
 // The same picture outside the map, for cards. A building not yet built is shown as a plan.
 export function picture(id,stage,plan=false,level=0){
@@ -319,7 +348,7 @@ export function baseMap(lots,{selected='',target='',level=1}={}){
   ground+='<g class="lot is-'+lot.state+(id===selected?' selected':'')+'"'+attrs+' role="button" tabindex="0" aria-pressed="'+(id===selected)+'" aria-label="'+lot.name+', '+(lot.level?'livello '+lot.level+', ':'')+lot.status.toLowerCase()+'" transform="translate('+n(pos.x)+' '+n(pos.y)+') scale('+LOT+')">'+art+
    '<polygon class="lot-ring" points="'+pts([[-4,-4],[w+4,-4],[w+4,w+4],[-4,w+4]])+'"/></g>';
   // Name plate with the level on a round badge; works show the time left and a bar.
-  const text=LOTS[id].label,running=lot.time!==undefined,width=text.length*11.7+(running?91:24)+(lot.level?24:0),left=-width/2,shift=lot.level?24:0,labelX=Math.max(width/2+21,Math.min(MAP.width-width/2-12,pos.x));
+  const text=LOTS[id].label,running=lot.time!==undefined,width=text.length*11.7+(running?91:24)+(lot.level?24:0),left=-width/2,shift=lot.level?24:0,labelX=Math.max(width/2+21,Math.min(MAP.width-width/2-12,pos.x+(id==='structural'&&level>=16?22:0)));
   labels+='<g class="lot-label is-'+lot.state+(id===selected?' selected':'')+(id===target?' target':'')+'"'+attrs+' aria-hidden="true" transform="translate('+n(labelX)+' '+n(pos.labelY)+')"><rect class="plate" x="'+n(left)+'" y="-15" width="'+n(width)+'" height="30" rx="6"/>'+
    '<text x="'+n(shift/2)+'" y="5" text-anchor="middle">'+text+(running?'<tspan class="lot-time" data-map-job="'+lot.uid+'" dx="7">'+lot.time+'</tspan>':'')+'</text>'+
    (lot.level?'<circle cx="'+n(left+4)+'" r="18"/><text class="lot-level" x="'+n(left+4)+'" y="7" text-anchor="middle">'+lot.level+'</text>':'')+
