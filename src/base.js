@@ -143,9 +143,76 @@ export const SPRITES={
  'command-21':['./assets/buildings/command-21.webp',720,765],
  'command-30':['./assets/buildings/command-30.webp',720,725]
 };
+// Normalized lower alpha contour of each approved, unmodified sprite, measured offline.
+// First value is the lowest opaque row; the next 17 are samples from x=.035 to .965.
+// This keeps shadows attached to the real base rather than a generic floating ellipse.
+export const CONTACT_EDGES={
+ 'assembly-1':[989,750,797,844,889,938,985,987,967,945,925,905,882,862,842,820,800,778],
+ 'assembly-2':[993,776,820,860,906,946,990,990,973,951,933,913,893,873,857,836,819,799],
+ 'assembly-3':[997,779,821,867,908,950,993,993,973,954,935,915,895,881,861,840,820,799],
+ 'assembly-4':[996,788,833,870,910,947,989,989,971,952,934,917,901,883,864,846,824,810],
+ 'command-1':[992,797,832,868,903,940,973,992,978,958,937,936,922,901,881,863,825,804],
+ 'command-11':[988,813,845,877,908,940,971,988,977,960,950,957,940,921,904,886,843,820],
+ 'command-16':[989,838,865,892,919,948,974,989,977,959,965,949,935,919,906,879,858,835],
+ 'command-2':[992,813,848,885,921,957,990,987,968,971,951,930,911,887,866,845,823,802],
+ 'command-21':[990,835,860,886,910,936,959,984,990,974,970,956,942,929,918,886,859,831],
+ 'command-3':[992,808,844,877,913,947,983,992,975,956,936,929,911,891,873,844,825,805],
+ 'command-30':[994,836,859,884,908,931,956,979,994,978,958,945,932,919,890,863,838,812],
+ 'command-4':[992,817,851,885,918,952,986,992,978,961,947,939,922,906,890,865,848,826],
+ 'command-5':[991,799,835,870,905,939,974,991,977,958,945,951,935,916,898,880,828,810],
+ 'command-6':[988,801,832,862,891,922,951,981,988,972,950,928,926,907,887,865,828,806],
+ 'dataCenter-1':[997,774,818,860,909,951,993,990,971,953,934,916,895,877,855,834,818,798],
+ 'dataCenter-2':[993,783,824,871,914,960,993,983,968,948,930,913,893,877,850,833,814,797],
+ 'dataCenter-3':[993,779,819,867,908,953,990,987,967,950,930,913,896,876,859,834,819,799],
+ 'dataCenter-4':[993,802,834,875,912,947,981,991,973,972,953,937,920,894,877,859,839,821],
+ 'energyLab-1':[993,815,851,883,915,946,981,993,978,961,943,940,922,907,887,869,837,816],
+ 'energyLab-2':[993,793,835,871,906,944,980,993,974,963,946,925,906,880,861,845,822,798],
+ 'energyLab-3':[993,811,849,884,918,953,988,991,972,955,955,941,924,906,885,851,830,809],
+ 'energyLab-4':[993,804,837,881,916,952,990,990,973,956,947,928,915,898,881,858,840,821],
+ 'furnace-1':[996,793,828,868,898,937,966,993,989,971,956,942,931,916,897,875,857,833],
+ 'furnace-2':[993,798,836,875,913,948,985,993,979,962,945,934,920,903,878,860,837,820],
+ 'furnace-3':[993,784,824,862,901,940,974,993,980,963,946,939,925,905,886,861,837,818],
+ 'furnace-4':[993,811,842,878,911,942,975,990,973,950,970,948,934,917,914,880,864,849],
+ 'hangar-1':[992,721,765,814,860,909,962,992,984,960,932,903,879,854,830,806,779,754],
+ 'hangar-2':[993,770,810,853,903,943,985,993,971,949,927,905,879,855,835,813,791,766],
+ 'hangar-3':[993,768,812,854,898,944,987,989,972,950,932,911,886,865,845,825,804,782],
+ 'hangar-4':[996,735,778,823,870,912,955,994,979,954,933,912,893,873,850,819,798,777],
+ 'logistics-1':[988,799,844,889,934,979,988,971,947,924,902,879,855,832,809,787,766,740],
+ 'logistics-2':[993,785,830,874,918,964,993,985,967,945,927,909,891,869,847,828,807,786],
+ 'logistics-3':[993,793,833,876,920,963,993,986,969,972,967,948,929,909,889,868,847,824],
+ 'logistics-4':[993,808,846,881,916,954,988,988,973,954,940,923,906,890,873,858,839,823],
+ 'maintenance-1':[992,769,816,871,922,972,992,979,962,943,924,905,886,864,843,824,807,786],
+ 'maintenance-2':[996,788,836,884,929,976,996,980,961,940,923,904,886,861,840,821,800,782],
+ 'maintenance-3':[993,796,837,889,932,973,993,979,962,949,932,914,899,881,860,842,825,808],
+ 'maintenance-4':[993,800,835,878,911,948,990,991,972,956,938,920,904,885,868,852,830,812],
+ 'mine-1':[993,797,840,887,930,976,993,978,959,939,935,979,983,968,946,924,906,885],
+ 'mine-2':[993,794,832,877,918,963,993,983,964,945,945,979,966,948,928,911,890,869],
+ 'mine-3':[993,788,828,871,911,951,977,967,947,940,977,993,977,957,940,918,900,880],
+ 'mine-4':[993,823,858,897,930,967,993,980,960,942,960,993,983,962,947,928,911,894],
+ 'power-1':[992,771,812,854,899,942,985,992,977,954,935,914,892,871,844,821,800,779],
+ 'power-2':[993,777,813,849,893,930,968,993,985,964,943,924,903,883,861,837,819,797],
+ 'power-3':[993,775,815,851,894,932,970,993,985,967,947,927,907,887,870,844,827,805],
+ 'power-4':[993,771,811,851,893,932,967,993,978,959,940,924,907,887,866,842,823,804],
+ 'recycling-1':[991,748,787,828,864,914,955,986,986,969,955,937,919,900,882,864,846,829],
+ 'recycling-2':[991,773,807,851,888,931,970,991,979,961,944,927,910,888,871,854,837,824],
+ 'recycling-3':[992,767,809,847,881,928,975,992,979,962,945,928,915,890,873,856,839,826],
+ 'recycling-4':[993,801,841,877,916,952,988,993,973,958,941,923,910,890,876,860,843,821],
+ 'robotics-1':[992,774,821,865,915,959,992,984,965,945,925,906,888,866,846,827,809,787],
+ 'robotics-2':[993,795,838,881,923,964,993,982,964,947,929,913,897,877,858,843,826,808],
+ 'robotics-3':[993,785,828,872,919,964,993,981,963,944,930,911,893,874,852,837,817,796],
+ 'robotics-4':[993,802,845,874,913,950,985,990,973,956,936,922,901,884,867,850,829,812],
+ 'structural-1':[992,770,820,869,917,965,992,981,959,940,919,900,876,855,836,815,793,772],
+ 'structural-2':[993,775,821,870,919,964,993,977,957,939,920,900,882,861,840,821,800,782],
+ 'structural-3':[997,773,822,867,914,962,997,986,967,948,928,906,888,868,848,827,804,781],
+ 'structural-4':[997,803,842,878,915,951,987,993,976,958,942,925,909,893,875,858,841,824],
+ 'warehouse-1':[992,734,782,828,874,924,966,992,981,954,932,908,886,859,836,813,790,767],
+ 'warehouse-2':[993,778,816,859,905,947,986,993,979,958,937,919,899,876,855,837,816,796],
+ 'warehouse-3':[993,766,810,850,900,939,983,990,977,956,939,921,900,879,859,838,818,800],
+ 'warehouse-4':[992,739,784,824,870,909,954,992,981,954,939,916,897,874,852,826,807,785],
+};
 const DEFS='<defs>'+['iron','steel','titanium','copper','rust','ore','graphite','glass','warm'].map(c=>'<linearGradient id="m-'+c+'"><stop stop-color="'+shade(c,.95)+'"/><stop offset=".3" stop-color="'+shade(c,1.35)+'"/><stop offset="1" stop-color="'+shade(c,.5)+'"/></linearGradient>').join('')+
  [['warm','#ffd08a'],['hot','#ff9a55'],['cyan','#8ff5ee']].map(([id,c])=>'<radialGradient id="g-'+id+'"><stop stop-color="'+c+'" stop-opacity=".95"/><stop offset=".25" stop-color="'+c+'" stop-opacity=".45"/><stop offset="1" stop-color="'+c+'" stop-opacity="0"/></radialGradient>').join('')+
- '<radialGradient id="m-shadow"><stop offset=".55" stop-color="#0b0d0e" stop-opacity=".5"/><stop offset="1" stop-color="#0b0d0e" stop-opacity="0"/></radialGradient></defs>';
+ '<filter id="contact-soft" x="-35%" y="-120%" width="180%" height="340%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="3.8"/></filter><filter id="contact-tight" x="-20%" y="-65%" width="150%" height="230%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="1.25"/></filter></defs>';
 // The base plate of every picture is as wide as its lot; the command centre is larger.
 export function spriteId(id,stage,level=0){
  if(id!=='command')return id+'-'+stage;
@@ -153,11 +220,31 @@ export function spriteId(id,stage,level=0){
  const spec=HUB_STAGES[Math.min(6,Math.max(1,stage))-1];
  return 'command-'+(stage===1&&level>=1&&level<=5?level:spec.start);
 }
+// The actual lowest opaque pixel is seated just inside the foreground edge of its plot.
+// All positions below use local plot coordinates, including the contact shadow.
+export function spriteGeometry(id,stage,level=0){
+ const key=spriteId(id,stage,level),[href,w,h]=SPRITES[key],big=id==='command',width=big?300:178,height=width*h/w*.90;
+ const [lowest,...profile]=CONTACT_EDGES[key],foot=2*(big?160:100)*FLAT-(big?4:3),x=-width/2,y=foot-height*lowest/1000;
+ const front=profile.map((v,i)=>[x+width*(.035+.93*i/16),y+height*v/1000]);
+ return {key,href,width,height,x,y,foot,front};
+}
+const xy=points=>points.map(([x,y])=>n(x)+','+n(y)).join(' ');
+export function contactOf(id,stage,level=0){
+ const {width,front}=spriteGeometry(id,stage,level);
+ // A shallow strip of ambient occlusion follows the lower edge and extends inward beneath the sprite.
+ const depth=width*.10,strip=xy([...front,...front.slice().reverse().map(([x,y])=>[x,y-depth])]);
+ const seam=xy(front);
+ return '<g class="building-contact" data-contact="'+id+'" pointer-events="none" aria-hidden="true">'+
+ '<polygon points="'+strip+'" transform="translate('+n(width*.035)+' '+n(width*.032)+')" fill="#22231e" opacity=".57" filter="url(#contact-soft)"/>'+
+ '<polygon points="'+strip+'" transform="translate(0 '+n(width*.012)+')" fill="#241f17" opacity=".83" filter="url(#contact-tight)"/>'+
+ '<polyline points="'+seam+'" transform="translate(0 '+n(width*.007)+')" fill="none" stroke="#29251d" stroke-width="'+n(width*.018)+'" stroke-opacity=".71" stroke-linecap="round" stroke-linejoin="round"/>'+
+ '</g>';
+}
 export function artOf(id,stage,level=0){
- const [href,w,h]=SPRITES[spriteId(id,stage,level)],big=id==='command',width=big?300:178,height=width*h/w*.90,bottom=big?155:96;
+ const {href,width,height,x,y}=spriteGeometry(id,stage,level);
  // Transparent corners do not take the tap: the building body does.
- const body=[[0,.8],[.4,1],[1,.72],[.82,.38],[.6,.12],[.18,.36]].map(([a,b])=>n((a-.5)*width)+','+n(bottom-height*(1-b))).join(' ');
- return '<image preserveAspectRatio="none" href="'+href+'" x="'+n(-width/2)+'" y="'+n(bottom-height)+'" width="'+width+'" height="'+n(height)+'"/><polygon class="lot-body" points="'+body+'"/>';
+ const body=[[0,.8],[.4,1],[1,.72],[.82,.38],[.6,.12],[.18,.36]].map(([a,b])=>n(x+a*width)+','+n(y+height*b)).join(' ');
+ return '<image preserveAspectRatio="none" href="'+href+'" x="'+n(x)+'" y="'+n(y)+'" width="'+width+'" height="'+n(height)+'"/><polygon class="lot-body" points="'+body+'"/>';
 }
 // The same picture outside the map, for cards. A building not yet built is shown as a plan.
 export function picture(id,stage,plan=false,level=0){
@@ -197,13 +284,13 @@ function service(x,y,type='crate'){
  return '<g transform="translate('+x+' '+y+')" opacity=".88">'+art+'</g>';
 }
 // Paving and marked footprints provide one district aesthetic for all four architectural stages.
-function foundation(id,w){
+function foundation(id,w,built=false){
  const col=DISTRICTS[LOTS[id].district];
- const outer=poly([[-5,-5],[w+5,-5],[w+5,w+5],[-5,w+5]],'#302f2a',' fill-opacity=".5" stroke="#403c31" stroke-width="1.5"');
- const slab=poly([[0,0],[w,0],[w,w],[0,w]],'#9f9986',' fill-opacity=".31" stroke="#a9a28d" stroke-opacity=".85" stroke-width="1.3"');
+ const outer=poly([[-5,-5],[w+5,-5],[w+5,w+5],[-5,w+5]],'#302f2a',' fill-opacity="'+(built?.22:.5)+'" stroke="#403c31" stroke-opacity="'+(built?.45:1)+'" stroke-width="1.5"');
+ const slab=poly([[0,0],[w,0],[w,w],[0,w]],'#9f9986',' fill-opacity="'+(built?.16:.31)+'" stroke="'+(built?'#514c40':'#a9a28d')+'" stroke-opacity="'+(built?.51:.85)+'" stroke-width="1.3"');
  // Two contrasting curb panels at the front of each plot, rather than a floating black square.
- const curb=poly([[0,w-4],[w,w-4],[w,w],[0,w]],col,' fill-opacity=".65"')+poly([[w-4,0],[w,0],[w,w],[w-4,w]],col,' fill-opacity=".65"');
- let corners='';for(const [x,y] of [[5,5],[w-10,5],[5,w-10],[w-10,w-10]])corners+=poly([[x,y],[x+5,y],[x+5,y+5],[x,y+5]],'#ded4b2',' fill-opacity=".8"');
+ const curb=poly([[0,w-4],[w,w-4],[w,w],[0,w]],col,' fill-opacity="'+(built?.28:.65)+'"')+poly([[w-4,0],[w,0],[w,w],[w-4,w]],col,' fill-opacity="'+(built?.28:.65)+'"');
+ let corners='';for(const [x,y] of [[5,5],[w-10,5],[5,w-10],[w-10,w-10]])corners+=poly([[x,y],[x+5,y],[x+5,y+5],[x,y+5]],'#ded4b2',' fill-opacity="'+(built?.34:.8)+'"');
  return outer+slab+curb+corners;
 }
 function terrain(){
@@ -211,7 +298,6 @@ function terrain(){
  return '<image href="./assets/hub-base.webp" width="'+MAP.width+'" height="'+MAP.height+'" preserveAspectRatio="none"/><g class="base-roads" pointer-events="none" aria-hidden="true">'+ROADS.map(roadPath).join('')+'</g>'+pad+
  '<g class="base-details" aria-hidden="true">'+[[114,394,'barrier'],[359,270,'crate'],[123,649,'crate'],[325,685,'barrier'],[852,420,'cable'],[713,396,'cable'],[558,647,'barrier'],[706,762,'crate'],[366,890,'barrier'],[578,932,'crate']].map(([x,y,kind])=>service(x,y,kind)).join('')+'</g>';
 }
-const shadow=big=>'<ellipse cx="0" cy="'+(big?120:66)+'" rx="'+(big?148:85)+'" ry="'+(big?48:32)+'" fill="url(#m-shadow)"/>';
 const outline=(w,fill,stroke,dash,opacity=1)=>poly([[0,0],[w,0],[w,w],[0,w]],fill,' fill-opacity="'+opacity+'" stroke="'+stroke+'" stroke-width="1.6"'+(dash?' stroke-dasharray="6 5"':''));
 const frame=(w,h)=>{let out='';for(const z of [h/2,h])out+=line([[4,w-4,z],[w-4,w-4,z],[w-4,4,z]],'copper',1.5);
  for(let i=0;i<=4;i++){const a=4+(w-8)*i/4;out+=line([[a,w-4,3],[a,w-4,h]],'copper',1.7)+line([[w-4,a,3],[w-4,a,h]],'copper',1.7,.8);}return out;};
@@ -220,11 +306,12 @@ const ICON={lock:'<path d="M-5 -1v-4a5 5 0 0 1 10 0v4" fill="none" stroke="#c5d0
 // lots: {id:{level,stage,state,status,name,time,uid,done}} — state is built, work, upgrade, queued, ready or locked.
 export function baseMap(lots,{selected='',target='',level=1}={}){
  const order=Object.keys(LOTS).sort((a,b)=>LOTS[a].y-LOTS[b].y);
- let foundations='',ground='',labels='';
+ let foundations='',contacts='',ground='',labels='';
  for(const id of order){
   const lot=lots[id],pos=lotPosition(id),w=pos.w,mid=P(w/2,w/2);let art='';
-  foundations+='<g transform="translate('+n(pos.x)+' '+n(pos.y)+') scale('+LOT+')" data-district="'+LOTS[id].district+'" pointer-events="none">'+foundation(id,w)+'</g>';
-  if(lot.stage)art=shadow(pos.size>1)+artOf(id,lot.stage,lot.level)+(lot.state==='upgrade'?(pos.size>1?'<g transform="translate(0 20) scale(.8)">':'<g>')+crane(w,96*pos.size)+frame(w,24*pos.size)+'</g>':'');
+  foundations+='<g transform="translate('+n(pos.x)+' '+n(pos.y)+') scale('+LOT+')" data-district="'+LOTS[id].district+'" pointer-events="none">'+foundation(id,w,!!lot.stage)+'</g>';
+  if(lot.stage)contacts+='<g transform="translate('+n(pos.x)+' '+n(pos.y)+') scale('+LOT+')">'+contactOf(id,lot.stage,lot.level)+'</g>';
+  if(lot.stage)art=artOf(id,lot.stage,lot.level)+(lot.state==='upgrade'?(pos.size>1?'<g transform="translate(0 20) scale(.8)">':'<g>')+crane(w,96*pos.size)+frame(w,24*pos.size)+'</g>':'');
   else if(lot.state==='work')art=outline(w,'#3a3029','#c47a41')+box(18,18,0,64,64,8,'slab')+crane(w,66)+frame(w,30);
   else if(lot.state==='locked')art=outline(w,'#343c3c','#b8bdaf',true,.44)+'<g transform="translate(0 '+n(mid[1]-6)+') scale(1.1)">'+ICON.lock+'</g>';
   else art=outline(w,'#5a3a20','#e09a5c',true,.55)+(lot.state==='queued'?'':'<g transform="translate(0 '+n(mid[1]-3)+')">'+ICON.plus+'</g>');
@@ -238,5 +325,5 @@ export function baseMap(lots,{selected='',target='',level=1}={}){
    (lot.level?'<circle cx="'+n(left+4)+'" r="18"/><text class="lot-level" x="'+n(left+4)+'" y="7" text-anchor="middle">'+lot.level+'</text>':'')+
    (running?'<rect class="bar" x="-40" y="17" width="80" height="6" rx="3"/><rect class="bar-done" x="-40" y="17" width="'+n(80*Math.min(1,lot.done||0))+'" height="6" rx="3" data-map-bar="'+lot.uid+'"/>':'')+'</g>';
  }
- return '<svg id="base-map" viewBox="0 0 '+MAP.width+' '+MAP.height+'" role="group" aria-label="Mappa della base, HUB '+level+'">'+DEFS+'<g aria-hidden="true">'+terrain()+foundations+'</g>'+ground+labels+'</svg>';
+ return '<svg id="base-map" viewBox="0 0 '+MAP.width+' '+MAP.height+'" role="group" aria-label="Mappa della base, HUB '+level+'">'+DEFS+'<g aria-hidden="true">'+terrain()+foundations+contacts+'</g>'+ground+labels+'</svg>';
 }
