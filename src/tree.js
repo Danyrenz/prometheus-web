@@ -1,17 +1,17 @@
 import {RESEARCH} from './data.js';
 // Research trees: where each technology sits and how the real prerequisites are drawn.
 // Names, costs, times and prerequisites stay in data.js: here there is only the drawing.
-export const CARD={width:152,height:114,link:54};
-const UNIT={x:172,y:156},PAD=30;
+export const CARD={width:140,height:126,link:52};
+const COLUMN=152,PAD=14,LANE=9;
 export const ALL='all';
 export const BRANCHES=[...new Set(Object.values(RESEARCH).map(r=>r.branch))].sort((a,b)=>['Infrastrutture','Metallurgia','Energetica'].includes(b)-['Infrastrutture','Metallurgia','Energetica'].includes(a));
 // [column, row] of every node. A technology of another branch appears as a link to its own tree.
 const PLACES={
- 'Infrastrutture':{'INF-001':[0,0],'INF-030':[1.15,0],'INF-055':[2.6,0],'MET-001':[3.65,0],'STR-001':[4.7,0],'ENE-001':[5.75,0],
-  'INF-031':[.55,1],'INF-032':[1.6,1],'INF-056':[2.65,1],'INF-002':[3.65,1],'INF-003':[4.7,1],'INF-004':[5.75,1],
-  'INF-033':[-.45,2],'INF-034':[.55,2],'INF-048':[1.55,2],'INF-036':[2.6,2],'INF-035':[-.45,3]},
- 'Metallurgia':{'MET-001':[1,0],'MET-011':[.4,1],'MET-012':[1.6,1],'ENE-001':[2.65,1],'MET-002':[1,2],'MET-014':[.4,3],'MET-013':[1.6,3]},
- 'Energetica':{'MET-011':[1,0],'MET-001':[3.05,0],'ENE-001':[1,1],'ENE-051':[3.05,1],'ENE-002':[0,2],'ENE-003':[1,2],'ENE-031':[2,2]},
+ 'Infrastrutture':{'INF-001':[0,0],'INF-030':[1,0],'INF-055':[2,0],
+  'INF-032':[0,1],'INF-031':[1,1],'INF-056':[2,1],'INF-036':[0,2],'INF-033':[1,2],'INF-034':[2,2],'INF-035':[1,3],'INF-048':[2,3],
+  'MET-001':[0,4],'STR-001':[1,4],'ENE-001':[2,4],'INF-002':[0,5],'INF-003':[1,5],'INF-004':[2,5]},
+ 'Metallurgia':{'MET-001':[1,0],'MET-011':[0,1],'ENE-001':[1,1],'MET-012':[2,1],'MET-002':[1,2],'MET-014':[0,3],'MET-013':[2,3]},
+ 'Energetica':{'MET-011':[1,0],'MET-001':[2,0],'ENE-001':[1,1],'ENE-051':[2,1],'ENE-002':[0,2],'ENE-003':[1,2],'ENE-031':[2,2]},
  'Ingegneria strutturale':{'MET-011':[0,0],'STR-001':[0,1]},
  'Meccatronica':{'STR-001':[0,0],'ENE-001':[1,0],'MEC-001':[.5,1]},
  'Ingegneria industriale':{'MET-001':[.5,0],'IND-001':[0,1],'IND-101':[1,1]},
@@ -21,10 +21,34 @@ const PLACES={
   'INF-035':[3,3],'INF-003':[7.5,3],'MEC-001':[9.5,3],'INF-004':[10.5,3],'ENE-002':[11.5,3],'ENE-003':[12.5,3],'ENE-031':[13.5,3],'MET-002':[14.5,3],
   'MET-014':[14,4],'MET-013':[15,4]}
 };
-// Picture of each technology: one from Daniele's concept, or the building it concerns (a key of SPRITES).
-export const ART={
- 'INF-001':'./assets/research/industry.webp','INF-030':'./assets/research/metallurgy.webp','INF-031':'./assets/research/structures.webp','INF-032':'./assets/research/maintenance.webp',
- 'INF-002':'command-3','INF-003':'command-4','INF-004':'command-5','INF-033':'energyLab-1','INF-034':'logistics-1','INF-035':'robotics-1','INF-036':'recycling-1','INF-048':'assembly-2','INF-055':'power-1','INF-056':'power-2',
+// Graphic pack by Daniele: a miniature for each Infrastrutture technology, the blueprint and the status icons.
+export const THUMBNAILS={
+ 'INF-001':'./assets/research/thumbnails/INF-001.webp',
+ 'INF-002':'./assets/research/thumbnails/INF-002.webp',
+ 'INF-003':'./assets/research/thumbnails/INF-003.webp',
+ 'INF-004':'./assets/research/thumbnails/INF-004.webp',
+ 'INF-030':'./assets/research/thumbnails/INF-030.webp',
+ 'INF-031':'./assets/research/thumbnails/INF-031.webp',
+ 'INF-032':'./assets/research/thumbnails/INF-032.webp',
+ 'INF-033':'./assets/research/thumbnails/INF-033.webp',
+ 'INF-034':'./assets/research/thumbnails/INF-034.webp',
+ 'INF-035':'./assets/research/thumbnails/INF-035.webp',
+ 'INF-036':'./assets/research/thumbnails/INF-036.webp',
+ 'INF-048':'./assets/research/thumbnails/INF-048.webp',
+ 'INF-055':'./assets/research/thumbnails/INF-055.webp',
+ 'INF-056':'./assets/research/thumbnails/INF-056.webp'
+};
+export const BACKGROUND='./assets/research/background.webp';
+export const STATUS={
+ available:'./assets/research/status/available.webp',
+ active:'./assets/research/status/active.webp',
+ queued:'./assets/research/status/queued.webp',
+ completed:'./assets/research/status/completed.webp',
+ locked:'./assets/research/status/locked.webp',
+ duration:'./assets/research/status/duration.webp'
+};
+// The other branches are not illustrated yet: they keep the building they concern (a key of SPRITES).
+export const BUILDING_ART={
  'MET-001':'furnace-1','MET-011':'furnace-2','MET-012':'furnace-3','MET-002':'furnace-4','MET-013':'warehouse-2','MET-014':'warehouse-3','STR-001':'structural-1',
  'ENE-001':'energyLab-2','ENE-002':'energyLab-3','ENE-003':'power-3','ENE-031':'power-4','ENE-051':'assembly-1','MEC-001':'robotics-2','IND-001':'mine-1','IND-101':'mine-2'
 };
@@ -36,37 +60,72 @@ export function treeLayout(branch){
 function buildLayout(branch){
  const places=Object.entries(PLACES[branch]),left=Math.min(...places.map(([,p])=>p[0])),right=Math.max(...places.map(([,p])=>p[0])),rows=Math.max(...places.map(([,p])=>p[1]))+1;
  const nodes=places.map(([id,[col,row]])=>{
-  const link=branch!==ALL&&RESEARCH[id].branch!==branch,height=link?CARD.link:CARD.height;
-  // Links are shorter: they sit at the bottom of their row, next to the line.
-  return {id,link,row,x:PAD+(col-left)*UNIT.x,y:PAD+row*UNIT.y+CARD.height-height,width:CARD.width,height};
+  const link=branch!==ALL&&RESEARCH[id].branch!==branch;
+  return {id,link,row,x:PAD+(col-left)*COLUMN,width:CARD.width,height:link?CARD.link:CARD.height};
  });
- // A tree whose first row holds only links starts higher.
- const lift=nodes.some(n=>n.row===0&&!n.link)?0:CARD.height-CARD.link;
- for(const n of nodes)n.y-=lift;
  const at=Object.fromEntries(nodes.map(n=>[n.id,n])),middle=n=>n.x+n.width/2;
  const links=[];
  for(const child of nodes)if(!child.link)for(const id of RESEARCH[child.id].prereqs){
   const parent=at[id],between=nodes.filter(n=>n.row>parent.row&&n.row<child.row);
   // A line that skips a row passes between the cards, never behind one.
-  const free=x=>between.every(n=>Math.abs(x-middle(n))>=CARD.width/2+8);
-  const lane=child.row-parent.row>1?[middle(child),middle(parent),...Array.from({length:60},(_,i)=>middle(child)+(i%2?1:-1)*(i+2)*10)].find(free):middle(child);
-  links.push({from:id,to:child.id,parent,child,lane});
+  const free=x=>between.every(n=>Math.abs(x-middle(n))>=CARD.width/2+5);
+  const lane=child.row-parent.row>1?[middle(child),middle(parent),...Array.from({length:80},(_,i)=>middle(child)+(i%2?1:-1)*(i+1)*COLUMN/4)].find(free):null;
+  links.push({from:id,to:child.id,parent,child,lane,free});
  }
- // Horizontal stretches of different parents in the same gap run on separate heights.
- const spans=new Map();
- const span=(gap,parent,a,b)=>{const key=gap+':'+parent,s=spans.get(key)||{gap,parent,a:Infinity,b:-Infinity};s.a=Math.min(s.a,a,b);s.b=Math.max(s.b,a,b);spans.set(key,s);};
- for(const l of links){span(l.parent.row,l.from,middle(l.parent),l.lane);if(l.child.row-l.parent.row>1)span(l.child.row-1,l.from,l.lane,middle(l.child));}
- const taken=[];
- for(const s of [...spans.values()].filter(s=>s.b-s.a>1).sort((p,q)=>p.a-q.a)){s.level=0;while(taken.some(t=>t.gap===s.gap&&t.level===s.level&&t.a<s.b+12&&s.a<t.b+12))s.level++;taken.push(s);}
- const height=(gap,parent)=>PAD+gap*UNIT.y+CARD.height-lift+15+(spans.get(gap+':'+parent).level||0)*10;
- const edges=links.map(({from,to,parent,child,lane})=>{
-  const points=[[middle(parent),parent.y+parent.height]],go=(x,y)=>{const [px,py]=points.at(-1);if(Math.abs(px-x)>.5||Math.abs(py-y)>.5)points.push([x,y]);};
-  const first=height(parent.row,from);go(middle(parent),first);go(lane,first);
-  if(child.row-parent.row>1){const last=height(child.row-1,from);go(lane,last);go(middle(child),last);}
-  go(middle(child),child.y);
+ // Each prerequisite enters the card at its own point, in the order the lines arrive.
+ for(const child of nodes){
+  const arriving=links.filter(l=>l.child===child).sort((a,b)=>(a.lane??middle(a.parent))-(b.lane??middle(b.parent))||a.parent.row-b.parent.row);
+  arriving.forEach((l,i)=>{l.port=middle(child)+(i-(arriving.length-1)/2)*14;if(l.lane===middle(child)&&l.free(l.port))l.lane=l.port;});
+ }
+ // In the gap below each row every parent has its own horizontal stretch.
+ const gaps=Array.from({length:rows-1},()=>new Map());
+ const cross=(gap,id,enter,exit)=>{const s=gaps[gap].get(id)||{enter,exits:[]};s.exits.push(exit);gaps[gap].set(id,s);};
+ for(const l of links){
+  if(l.lane===null)cross(l.parent.row,l.from,middle(l.parent),l.port);
+  else{cross(l.parent.row,l.from,middle(l.parent),l.lane);cross(l.child.row-1,l.from+'>'+l.to,l.lane,l.port);}
+ }
+ const depth=gaps.map(gap=>arrange([...gap.values()]));
+ const top=[PAD];
+ const rowHeight=row=>Math.max(...nodes.filter(n=>n.row===row).map(n=>n.height));
+ for(let row=1;row<rows;row++)top[row]=top[row-1]+rowHeight(row-1)+26+Math.max(1,depth[row-1])*LANE;
+ // Links are shorter: they sit at the bottom of their row, next to the line.
+ for(const n of nodes)n.y=top[n.row]+rowHeight(n.row)-n.height;
+ const level=(gap,id)=>top[gap]+rowHeight(gap)+14+gaps[gap].get(id).level*LANE;
+ const edges=links.map(({from,to,parent,child,lane,port})=>{
+  const points=[[middle(parent),parent.y+parent.height]],go=(x,y)=>{const [px,py]=points.at(-1);if(px!==x||py!==y)points.push([x,y]);};
+  const first=level(parent.row,from);go(middle(parent),first);go(lane??port,first);
+  if(lane!==null){const last=level(child.row-1,from+'>'+to);go(lane,last);go(port,last);}
+  go(port,child.y);
   return {from,to,points};
  });
- return {branch,nodes,edges,width:2*PAD+(right-left)*UNIT.x+CARD.width,height:2*PAD+(rows-1)*UNIT.y+CARD.height-lift};
+ return {branch,nodes,edges,width:2*PAD+(right-left)*COLUMN+CARD.width,height:top[rows-1]+rowHeight(rows-1)+PAD};
+}
+// Heights of the stretches of one gap: no two lines on the same segment, then the fewest crossings.
+function arrange(spans){
+ for(const s of spans){s.a=Math.min(s.enter,...s.exits);s.b=Math.max(s.enter,...s.exits);s.level=0;}
+ const moving=spans.filter(s=>s.b>s.a),fixed=spans.filter(s=>s.b===s.a);
+ let best=null;
+ const inside=(x,s)=>x>s.a&&x<s.b;
+ const cost=()=>{
+  let total=0;
+  for(const p of moving){
+   total+=p.level*.1;
+   for(const q of moving)if(p!==q&&p.level>=q.level){
+    if(q.exits.some(x=>Math.abs(x-p.enter)<6))total+=p.level>q.level?1000:0;
+    if(p.level>q.level)total+=inside(p.enter,q)+q.exits.filter(x=>inside(x,p)).length;
+   }
+  }
+  return total;
+ };
+ const assign=order=>{
+  const done=[];
+  for(const s of order){s.level=0;while(done.some(t=>t.level===s.level&&t.a<s.b+12&&s.a<t.b+12))s.level++;done.push(s);}
+  const c=cost();if(!best||c<best.c)best={c,levels:moving.map(s=>s.level)};
+ };
+ const permute=(rest,order)=>{if(!rest.length)return assign(order);rest.forEach((s,i)=>permute([...rest.slice(0,i),...rest.slice(i+1)],[...order,s]));};
+ permute(moving,[]);
+ moving.forEach((s,i)=>{s.level=best.levels[i];});
+ return Math.max(0,...[...moving,...fixed].map(s=>s.level+1));
 }
 // Polyline with rounded corners.
 export function edgePath(points,radius=9){
@@ -78,18 +137,12 @@ export function edgePath(points,radius=9){
  return d+'L'+points.at(-1).join(' ');
 }
 export const TREE_ZOOM={start:1,max:1.8};
-// Opening zoom: two rows of cards where there is room, always readable.
-export const openingZoom=viewHeight=>Math.max(.85,Math.min(TREE_ZOOM.start,viewHeight/310));
+// Opening zoom: the whole width of a branch on a phone, as long as it stays readable.
+export const openingZoom=(tree,viewWidth)=>Math.max(.84,Math.min(TREE_ZOOM.start,viewWidth/tree.width));
 // The whole tree always fits at the lowest zoom; a tree smaller than the screen is centred.
 export function treeCamera(tree,viewWidth,viewHeight,zoom){
- const min=Math.min(.85,viewWidth/tree.width,viewHeight/tree.height);
+ const min=Math.min(.84,viewWidth/tree.width,viewHeight/tree.height);
  zoom=Math.max(min,Math.min(TREE_ZOOM.max,zoom));
  const width=Math.max(viewWidth,tree.width*zoom),height=Math.max(viewHeight,tree.height*zoom);
  return {zoom,min,width,height,offsetX:(width-tree.width*zoom)/2,offsetY:(height-tree.height*zoom)/2};
-}
-// Faint technical drawings behind the cards, at the sides of the tree.
-export function blueprint(tree){
- const disc=(x,y)=>'<g transform="translate('+x+' '+y+')"><circle r="58"/><circle r="44" stroke-dasharray="5 4"/><circle r="12"/><path d="M-72 0H72M0-72V72"/></g>';
- const press=(x,y)=>'<g transform="translate('+x+' '+y+')"><path d="M-60 60H60M-48 60V-30H48V60M-20-30V-62H20V-30M-30 60V12H30V60M0 12V-20M-60 72H60M-60 68V76M60 68V76"/><circle cy="-46" r="8"/></g>';
- return '<g class="tree-blueprint">'+disc(tree.width-26,tree.height*.56)+press(56,tree.height*.62)+'</g>';
 }

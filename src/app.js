@@ -324,18 +324,17 @@ function refreshHubTimers(){
 }
 // Research: a tree of linked nodes with the card of the selected technology below it.
 const inBranch=(id,branch)=>branch===T.ALL||RESEARCH[id].branch===branch;
-const researchImage=id=>{const key=T.ART[id];return '<img src="'+(B.SPRITES[key]?.[0]||key)+'" alt="" draggable="false"'+(B.SPRITES[key]?' class="sprite"':'')+'>';};
+const researchImage=id=>'<span class="research-image">'+(T.THUMBNAILS[id]?'<img class="thumb" src="'+T.THUMBNAILS[id]+'" alt="" draggable="false">':'<img class="sprite" src="'+B.SPRITES[T.BUILDING_ART[id]][0]+'" alt="" draggable="false">')+'</span>';
+const statusIcon=kind=>'<img class="status-icon" src="'+T.STATUS[kind]+'" alt="">';
 function researchState(id){
- if(state.researched[id])return {kind:'done',icon:'✓',label:'Completata'};
+ if(state.researched[id])return {kind:'done',icon:'completed',label:'Completata'};
  const job=state.jobs.find(j=>j.kind==='research'&&j.id===id);
- if(job)return job.status==='running'?{kind:'running',icon:'◷',label:duration(job.endsAt-state.now),job}:{kind:'queued',icon:'◷',label:'In coda',job};
+ if(job)return job.status==='running'?{kind:'running',icon:'active',label:duration(job.endsAt-state.now),job}:{kind:'queued',icon:'queued',label:'In coda',job};
  const missing=E.researchRequirements(state,id).filter(x=>!x.met);
- if(!missing.length)return {kind:'open',icon:FLASK,label:'Disponibile'};
+ if(!missing.length)return {kind:'open',icon:'available',label:'Disponibile'};
  const first=missing[0];
- return {kind:'locked',icon:LOCK,label:first.kind==='research'?missing.length===1?'1 prerequisito':missing.length+' prerequisiti':first.label};
+ return {kind:'locked',icon:'locked',label:first.kind==='research'?missing.length===1?'1 prerequisito':missing.length+' prerequisiti':first.label};
 }
-const FLASK='<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 2h6M8 2v6L3.4 16a1.5 1.5 0 0 0 1.3 2.2h10.6a1.5 1.5 0 0 0 1.3-2.2L12 8V2M5.6 13h8.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></svg>';
-const LOCK='<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6.5 9V6a3.5 3.5 0 0 1 7 0v3" fill="none" stroke="currentColor" stroke-width="2"/><rect x="4" y="9" width="12" height="9" rx="1.5" fill="currentColor"/></svg>';
 // The technology to propose: the current goal, then the first one that can start.
 function suggestedResearch(branch){
  const goal=currentGoal(),ids=Object.keys(RESEARCH).filter(id=>inBranch(id,branch));
@@ -346,24 +345,24 @@ function researchNode(n){
  const shown=researchFilter==='all'||(researchFilter==='done'?s.kind==='done':s.kind==='open');
  const place=' style="left:'+n.x+'px;top:'+n.y+'px;width:'+n.width+'px;height:'+n.height+'px"';
  const attrs=' type="button" data-action="research" data-id="'+n.id+'"'+place;
- if(n.link)return '<button class="tree-node tree-link is-'+s.kind+'"'+attrs+' aria-label="'+esc(r.name+', '+r.branch+', '+s.label+'. Apri il ramo')+'"><span class="node-body"><strong>'+esc(r.name)+'</strong><small>'+esc(r.branch)+' ›</small></span></button>';
- return '<button class="tree-node is-'+s.kind+(active?' selected':'')+(shown?'':' dimmed')+'"'+attrs+' aria-pressed="'+active+'" aria-label="'+esc(r.name+', '+s.label)+'"><span class="node-body"><strong>'+esc(r.name)+'</strong>'+researchImage(n.id)+'<span class="node-state"><i>'+s.icon+'</i><span'+(s.kind==='running'?' data-research-time="'+s.job.uid+'"':'')+'>'+esc(s.label)+'</span></span></span></button>';
+ if(n.link)return '<button class="tree-node tree-link is-'+s.kind+'"'+attrs+' aria-label="'+esc(r.name+', '+r.branch+', '+s.label+'. Apri il ramo')+'"><span class="node-body"><strong>'+esc(r.name)+'</strong><small>'+statusIcon(s.icon)+'<span>'+esc(r.branch)+'</span> ›</small></span></button>';
+ return '<button class="tree-node is-'+s.kind+(active?' selected':'')+(shown?'':' dimmed')+'"'+attrs+' aria-pressed="'+active+'" aria-label="'+esc(r.name+', '+s.label)+'"><span class="node-body"><strong>'+esc(r.name)+'</strong>'+researchImage(n.id)+'<span class="node-state">'+statusIcon(s.icon)+'<span'+(s.kind==='running'?' data-research-time="'+s.job.uid+'"':'')+'>'+esc(s.label)+'</span></span></span></button>';
 }
 function treeMarkup(){
  const tree=T.treeLayout(treeBranch),near=e=>e.from===researchId||e.to===researchId;
  const edges=[...tree.edges].sort((a,b)=>near(a)-near(b)).map(e=>'<path class="tree-edge'+(state.researched[e.from]?' done':'')+(near(e)?' near':'')+'" data-from="'+e.from+'" data-to="'+e.to+'" d="'+T.edgePath(e.points)+'"/>').join('');
- return '<div class="tree-canvas"><div class="tree-plane" style="width:'+tree.width+'px;height:'+tree.height+'px"><svg class="tree-edges" width="'+tree.width+'" height="'+tree.height+'" aria-hidden="true">'+T.blueprint(tree)+edges+'</svg>'+tree.nodes.map(researchNode).join('')+'</div></div>';
+ return '<div class="tree-canvas"><div class="tree-plane" style="width:'+tree.width+'px;height:'+tree.height+'px"><svg class="tree-edges" width="'+tree.width+'" height="'+tree.height+'" aria-hidden="true">'+edges+'</svg>'+tree.nodes.map(researchNode).join('')+'</div></div>';
 }
 function researchPanel(){
  const id=researchId,r=RESEARCH[id],spec=E.describeResearch(state,id),s=researchState(id),needs=E.researchRequirements(state,id);
  const cost=(own,need,text,kind)=>'<span class="research-cost'+(!s.job&&s.kind!=='done'&&own<need?' missing':'')+'"><i class="cost-'+kind+'" aria-hidden="true"></i>'+text+'</span>';
- const action=s.kind==='done'?'<div class="research-note good">✓ Ricerca completata</div>':
-  s.kind==='running'?'<div class="research-note"><div class="goal-job-row"><span>In corso</span><strong data-research-time="'+s.job.uid+'">'+s.label+'</strong></div><div data-research-meter="'+s.job.uid+'">'+meter((state.now-s.job.startedAt)/(s.job.endsAt-s.job.startedAt)*100)+'</div></div>':
-  s.kind==='queued'?'<div class="research-note queued"><span>In coda · '+esc(E.jobBlock(state,s.job))+'</span>'+iconButton('cancel','Rimuovi','small','data-uid="'+s.job.uid+'"')+'</div>':
+ const action=s.kind==='done'?'<div class="research-note good">'+statusIcon('completed')+'Ricerca completata</div>':
+  s.kind==='running'?'<div class="research-note"><div class="goal-job-row"><span>'+statusIcon('active')+'In corso</span><strong data-research-time="'+s.job.uid+'">'+s.label+'</strong></div><div data-research-meter="'+s.job.uid+'">'+meter((state.now-s.job.startedAt)/(s.job.endsAt-s.job.startedAt)*100)+'</div></div>':
+  s.kind==='queued'?'<div class="research-note queued"><span>'+statusIcon('queued')+'In coda · '+esc(E.jobBlock(state,s.job))+'</span>'+iconButton('cancel','Rimuovi','small','data-uid="'+s.job.uid+'"')+'</div>':
   iconButton('enqueue',E.canAfford(state,spec)?'Avvia ricerca':'Accoda ricerca','research-start primary',actionAttrs('research',id));
  return '<div class="research-info"><div class="research-art">'+researchImage(id)+'</div><div class="research-copy"><h2>'+esc(r.name)+'</h2><p>'+esc(r.desc)+'</p>'+
-  '<div class="research-costs">'+cost(state.credits,spec.cost.credits,fmt(spec.cost.credits)+' cr','credits')+cost(state.data,spec.cost.data,fmt(spec.cost.data)+' dati','data')+'<span class="research-cost"><i class="cost-time" aria-hidden="true"></i>'+duration(spec.duration)+'</span></div></div></div>'+
-  (s.kind==='locked'?'<div class="research-needs" role="group" aria-label="Requisiti"><span class="needs-title">'+LOCK+'Richiede</span>'+needs.map(x=>{const text=(x.met?'✓ ':'')+x.label;return x.id?'<button type="button" class="need'+(x.met?' met':'')+'" data-action="research" data-id="'+x.id+'">'+esc(text)+' ›</button>':'<span class="need'+(x.met?' met':'')+'">'+esc(text)+'</span>';}).join('')+'</div>':action);
+  '<div class="research-costs">'+cost(state.credits,spec.cost.credits,fmt(spec.cost.credits)+' cr','credits')+cost(state.data,spec.cost.data,fmt(spec.cost.data)+' dati','data')+'<span class="research-cost">'+statusIcon('duration')+duration(spec.duration)+'</span></div></div></div>'+
+  (s.kind==='locked'?'<div class="research-needs" role="group" aria-label="Requisiti"><span class="needs-title">'+statusIcon('locked')+'Richiede</span>'+needs.map(x=>{const text=(x.met?'✓ ':'')+x.label;return x.id?'<button type="button" class="need'+(x.met?' met':'')+'" data-action="research" data-id="'+x.id+'">'+esc(text)+' ›</button>':'<span class="need'+(x.met?' met':'')+'">'+esc(text)+'</span>';}).join('')+'</div>':action);
 }
 let lastPanel='';
 function renderResearch(){
@@ -374,7 +373,7 @@ function renderResearch(){
  return '<section class="research-screen"><header class="research-head"><h1>Ricerca e sviluppo</h1><p>'+E.runningCount(state,'research')+'/'+state.buildings.dataCenter*2+' ricerche attive</p></header>'+
  '<div class="branch-tabs-wrap"><div id="branch-tabs" class="branch-tabs" role="group" aria-label="Rami di ricerca">'+[...T.BRANCHES,T.ALL].map(b=>'<button type="button" data-action="branch" data-id="'+esc(b)+'" class="'+(b===treeBranch?'active':'')+'" aria-pressed="'+(b===treeBranch)+'">'+esc(name(b))+'</button>').join('')+'</div><span class="tabs-more" aria-hidden="true">›</span></div>'+
  '<div class="branch-bar"><h2>'+esc(name(treeBranch))+'</h2><span>'+ids.filter(id=>state.researched[id]).length+'/'+ids.length+'<span> completate</span></span><select id="research-filter" aria-label="Evidenzia per stato">'+[['all','Tutte'],['open','Disponibili'],['done','Completate']].map(([a,b])=>'<option value="'+a+'" '+(a===researchFilter?'selected':'')+'>'+b+'</option>').join('')+'</select></div>'+
- '<div class="tree-area"><div id="tree-scroll" class="tree-scroll">'+treeMarkup()+'</div><div class="tree-tools">'+[['in','Ingrandisci albero','+'],['out','Riduci albero','−'],['fit','Tutto l’albero o vista ravvicinata','⤢']].map(([id,label,icon])=>'<button type="button" data-action="tree-zoom" data-id="'+id+'" aria-label="'+label+'">'+icon+'</button>').join('')+'</div></div>'+
+ '<div class="tree-area"><img class="tree-background" src="'+T.BACKGROUND+'" alt=""><div id="tree-scroll" class="tree-scroll">'+treeMarkup()+'</div><div class="tree-tools">'+[['in','Ingrandisci albero','+'],['out','Riduci albero','−'],['fit','Tutto l’albero o vista ravvicinata','⤢']].map(([id,label,icon])=>'<button type="button" data-action="tree-zoom" data-id="'+id+'" aria-label="'+label+'">'+icon+'</button>').join('')+'</div></div>'+
  '<section id="research-panel" class="research-panel" aria-label="Ricerca selezionata">'+lastPanel+'</section></section>';
 }
 // Tree camera: x and y are the point of the tree at the centre of the screen.
@@ -388,10 +387,8 @@ function applyTree(){
  const tree=T.treeLayout(treeBranch);
  if(!treeView){
   // First view: readable size, with the selected technology on screen and the roots at the top when possible.
-  const n=tree.nodes.find(n=>n.id===researchId),z=T.openingZoom(el.clientHeight);
-  // The nearest card of the same row stays on screen too.
-  const beside=tree.nodes.filter(m=>m!==n&&m.row===n.row&&Math.abs(m.x-n.x)<n.width*1.4).sort((a,b)=>Math.abs(a.x-n.x)-Math.abs(b.x-n.x))[0];
-  treeView={zoom:z,x:((beside||n).x+n.x+n.width)/2,y:Math.min(n.y+n.height/2+Math.max(0,el.clientHeight/2/z-n.height/2-30),tree.height)};
+  const n=tree.nodes.find(n=>n.id===researchId),z=T.openingZoom(tree,el.clientWidth);
+  treeView={zoom:z,x:n.x+n.width/2,y:Math.min(n.y+n.height/2+Math.max(0,el.clientHeight/2/z-n.height/2-14/z),tree.height)};
  }
  const cam=T.treeCamera(tree,el.clientWidth,el.clientHeight,treeView.zoom);
  Object.assign(treeView,{zoom:cam.zoom,camera:cam});
