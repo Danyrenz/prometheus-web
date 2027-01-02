@@ -419,3 +419,17 @@ button.primary:hover:not(:disabled){background:linear-gradient(180deg,#efb57c,#b
 .structure-tail{display:grid;justify-items:end;gap:3px;color:#eac598}.structure-tail b{font-size:12px;white-space:nowrap}.structure-tail span{font-size:20px;line-height:1}
 @media(max-width:600px){.facility-sheet{max-height:min(76%,560px)}.structure-list{grid-template-columns:1fr}.facility-scroll{gap:10px}.facility-art .lot-picture{height:110px}.facility-hero{grid-template-columns: minmax(92px,35%) minmax(0,1fr)}}
 @media(max-width:350px){.facility-sheet .sheet-head h2{font-size:15px}.facility-scroll{padding:9px}.facility-footer{padding:9px}.cost-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* 0.8.1 — Open facility menus over the terrain without compressing its camera. */
+.base.with-sheet>.hub-sheet{position:absolute;left:8px;right:8px;bottom:8px;margin:0 auto;width:auto;z-index:4;max-width:620px}
+.base.with-sheet>.facility-sheet{max-height:min(76%,620px)}
+.base.with-sheet>.structure-list-sheet{max-height:min(68%,560px)}
+@media(min-width:831px){
+ .base.with-sheet>.hub-sheet{left:auto;right:8px;width:min(540px,61%);margin:0;max-height:min(80%,620px)}
+ .base.with-sheet>.structure-list-sheet{max-height:min(75%,560px)}
+ .base.with-sheet .structure-list{grid-template-columns:1fr}
+}
+@media(max-width:480px){
+ .base.with-sheet>.hub-sheet{left:6px;right:6px;bottom:6px}
+ .base.with-sheet>.facility-sheet{max-height:74%}
+}
