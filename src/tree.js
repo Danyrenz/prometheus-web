@@ -21,7 +21,7 @@ const PLACES={
   'INF-035':[3,3],'INF-003':[7.5,3],'MEC-001':[9.5,3],'INF-004':[10.5,3],'ENE-002':[11.5,3],'ENE-003':[12.5,3],'ENE-031':[13.5,3],'MET-002':[14.5,3],
   'MET-014':[14,4],'MET-013':[15,4]}
 };
-// Graphic pack by Daniele: a miniature for each Infrastrutture technology, the blueprint and the status icons.
+// Graphic pack by Daniele: a miniature for each Infrastrutture and Metallurgia technology, the blueprint and the status icons.
 export const THUMBNAILS={
  'INF-001':'./assets/research/thumbnails/INF-001.webp',
  'INF-002':'./assets/research/thumbnails/INF-002.webp',
@@ -36,7 +36,13 @@ export const THUMBNAILS={
  'INF-036':'./assets/research/thumbnails/INF-036.webp',
  'INF-048':'./assets/research/thumbnails/INF-048.webp',
  'INF-055':'./assets/research/thumbnails/INF-055.webp',
- 'INF-056':'./assets/research/thumbnails/INF-056.webp'
+ 'INF-056':'./assets/research/thumbnails/INF-056.webp',
+ 'MET-001':'./assets/research/thumbnails/MET-001.webp',
+ 'MET-002':'./assets/research/thumbnails/MET-002.webp',
+ 'MET-011':'./assets/research/thumbnails/MET-011.webp',
+ 'MET-012':'./assets/research/thumbnails/MET-012.webp',
+ 'MET-013':'./assets/research/thumbnails/MET-013.webp',
+ 'MET-014':'./assets/research/thumbnails/MET-014.webp'
 };
 export const BACKGROUND='./assets/research/background.webp';
 export const STATUS={
@@ -49,7 +55,7 @@ export const STATUS={
 };
 // The other branches are not illustrated yet: they keep the building they concern (a key of SPRITES).
 export const BUILDING_ART={
- 'MET-001':'furnace-1','MET-011':'furnace-2','MET-012':'furnace-3','MET-002':'furnace-4','MET-013':'warehouse-2','MET-014':'warehouse-3','STR-001':'structural-1',
+ 'STR-001':'structural-1',
  'ENE-001':'energyLab-2','ENE-002':'energyLab-3','ENE-003':'power-3','ENE-031':'power-4','ENE-051':'assembly-1','MEC-001':'robotics-2','IND-001':'mine-1','IND-101':'mine-2'
 };
 const layouts=new Map();
