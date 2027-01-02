@@ -1,6 +1,6 @@
 /* PROMETHEUS offline shell. Player state remains in localStorage. */
 const CACHE_PREFIX='prometheus-shell-';
-const CACHE_VERSION=CACHE_PREFIX+'0.10.0';
+const CACHE_VERSION=CACHE_PREFIX+'0.11.0';
 const ASSETS=[
  './index.html','./style.css','./src/app.js','./src/data.js','./src/armour.js','./src/missions.js','./src/engine.js','./src/base.js','./src/tree.js',
  './manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png',
@@ -51,7 +51,13 @@ const ASSETS=[
  './assets/materials/steel.webp',
  './assets/materials/bronze.webp',
  './assets/materials/dural.webp',
- './assets/materials/nickelSteel.webp'
+ './assets/materials/nickelSteel.webp',
+ './assets/departments/metal.webp',
+ './assets/departments/deep.webp',
+ './assets/departments/mineral.webp',
+ './assets/departments/energetic.webp',
+ './assets/departments/exotic.webp',
+ './assets/departments/strategic.webp'
 ];
 const abs=path=>new URL(path,self.registration.scope).href;
 self.addEventListener('install',event=>{

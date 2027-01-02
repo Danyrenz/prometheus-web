@@ -41,6 +41,15 @@ const MATERIAL_ART={
  dural:'./assets/materials/dural.webp',
  nickelSteel:'./assets/materials/nickelSteel.webp',
 };
+// Department pictures by Daniele, one per ID of DEPARTMENTS.
+const DEPARTMENT_ART={
+ metal:'./assets/departments/metal.webp',
+ deep:'./assets/departments/deep.webp',
+ mineral:'./assets/departments/mineral.webp',
+ energetic:'./assets/departments/energetic.webp',
+ exotic:'./assets/departments/exotic.webp',
+ strategic:'./assets/departments/strategic.webp',
+};
 const materialIcon=(id,cls='')=>'<img class="material-icon'+(cls?' '+cls:'')+'" src="'+MATERIAL_ART[id]+'" alt="" width="256" height="256">';
 let storage=null;
 try{storage=localStorage;}catch{/* Storage blocked by the browser. */}
@@ -50,7 +59,7 @@ let saved=false;
 const unreadable=slot.protect&&!!storage;
 const previousNow=state.now;
 E.advance(state,Date.now());
-let page='hub',prodTab='mine',drafts={},researchFilter='all',warehouseFilter='all';
+let page='hub',prodTab='mine',drafts={},openDepartments=new Set(['metal']),researchFilter='all',warehouseFilter='all';
 let picked=new Set(),missionTab='manual';
 let treeBranch='',researchId='',treeView=null;
 let lotId='',sheet='',mapView=null,dragged=false;
@@ -94,7 +103,7 @@ function renderResources(){
  const p=E.power(state,true),actual=E.power(state),planned=Math.abs(p.used-actual.used)>1e-8;
  const items=[['Crediti',fmt(state.credits),'','credit'],['Dati',fmt(state.data),'','data'],['Acciaio',fmt(stock('steel')/1000,3),'kg','steel'],['Rame',fmt(stock('copper')/1000,3),'kg','copper']];
  $('resources').innerHTML=items.map(([a,b,c,kind])=>'<div class="resource resource-'+kind+'"><div class="label">'+a+'</div><div class="value">'+b+(c?'<span class="unit">'+c+'</span>':'')+'</div></div>').join('')+
- '<div class="resource energy"><div class="energy-info"><div class="label">Potenza'+(planned?' prev.':'')+'</div><div class="value '+(p.used/p.capacity>.9?'warn':'')+'">'+fmt(p.used,2)+' / '+fmt(p.capacity)+'<span class="unit">kW</span></div></div>'+meter(p.capacity?p.used/p.capacity*100:0,p.used/p.capacity>.9?'amber':'')+'</div>';
+ '<div class="resource energy"><div class="energy-info"><div class="label">Potenza'+(planned?' prev.':'')+'<span class="label-unit"> kW</span></div><div class="value '+(p.used/p.capacity>.9?'warn':'')+'">'+fmt(p.used,2)+' / '+fmt(p.capacity)+'<span class="unit">kW</span></div></div>'+meter(p.capacity?p.used/p.capacity*100:0,p.used/p.capacity>.9?'amber':'')+'</div>';
 }
 let lastAlert='';
 function renderStorageAlert(){
@@ -461,36 +470,59 @@ function refreshResearch(){
 // Production: the structure in use, then one card per recipe or department. Values always come from the engine.
 // Numbers typed but not yet submitted survive a redraw, for example when a job ends meanwhile.
 const draft=(id,value)=>esc(drafts[id]??value);
-function stepper(id,name,value,{min,step,label}){
+function stepper(id,name,value,{min,max,step,label}){
  const button=(dir,sign,text)=>'<button type="button" data-action="step" data-id="'+id+'" data-dir="'+dir+'" aria-label="'+text+': '+esc(label)+'">'+sign+'</button>';
- return '<div class="stepper">'+button(-1,'−','Diminuisci')+'<input id="'+id+'" name="'+name+'" type="number" inputmode="decimal" min="'+min+'" step="'+step+'" value="'+draft(id,value)+'" required>'+button(1,'+','Aumenta')+'</div>';
+ return '<div class="stepper">'+button(-1,'−','Diminuisci')+'<input id="'+id+'" name="'+name+'" type="number" inputmode="'+(step==='1'?'numeric':'decimal')+'" min="'+min+'"'+(max?' max="'+max+'"':'')+' step="'+step+'" aria-label="'+esc(label)+'" value="'+draft(id,value)+'" required>'+button(1,'+','Aumenta')+'</div>';
 }
-// Steps of 5 kg for a batch and 10 kg for a target; any other value can still be typed.
+// Steps of 5 kg for a batch, 10 kg for a target and 5 points for an allocation; any other value can still be typed.
 function stepField(id,dir){
  const input=$(id);if(!input)return;
- const batch=input.name==='qty',step=batch?5:10,now=Number(input.value)||0,next=dir>0?Math.floor(now/step)*step+step:Math.ceil(now/step)*step-step;
- input.value=String(Math.max(batch?1:0,next));
+ const batch=input.name==='qty',step=batch||input.max?5:10,now=Number(input.value)||0,next=dir>0?Math.floor(now/step)*step+step:Math.ceil(now/step)*step-step;
+ input.value=String(Math.min(Number(input.max)||Infinity,Math.max(batch?1:0,next)));
  input.dispatchEvent(new Event('input',{bubbles:true}));
 }
 function produced(r,ids){if(r.ok)for(const id of ids)delete drafts[id];return result(r);}
 function productionHero(id,art,lines){
- return '<section class="production-hero hero-'+id+'" aria-label="'+esc(BUILDINGS[id].name)+'"><div class="hero-art">'+art+'</div><div class="hero-info"><h2>'+esc(BUILDINGS[id].name)+' · Liv. '+state.buildings[id]+'</h2>'+lines+'</div></section>';
+ return '<section class="production-hero hero-'+id+'" aria-label="'+esc(BUILDINGS[id].name)+'"><div class="hero-art">'+art+'</div><div class="hero-info"><h2>'+esc(BUILDINGS[id].name)+' · Liv.\u00a0'+state.buildings[id]+'</h2>'+lines+'</div></section>';
 }
 const notBuilt=(id,title,text)=>'<section class="production-hero hero-missing"><div class="hero-art">'+B.picture(id,1,true)+'</div><div class="hero-info"><h2>'+title+'</h2><p>'+text+'</p>'+iconButton('nav','Vai all’HUB','primary','data-page="hub"')+'</div></section>';
+// The mine: overall output, then one card per department that opens on tap. Three looks: working, nothing to extract yet, locked.
+function departmentCard(id,d,rates,stopped){
+ const lvl=state.departments[id],keys=d.resources.filter(x=>E.unlockedMaterial(state,x)),spec=E.describeDepartment(state,id),open=openDepartments.has(id);
+ const kind=!lvl?'locked':keys.length?'active':'empty',output=keys.reduce((sum,k)=>sum+(rates[k]||0),0);
+ const status={active:stopped?'Estrazione sospesa':(open?'Produce ':'')+fmt(output,2)+' kg/h',empty:'Nessuna risorsa sbloccata',locked:'Reparto non attivo'}[kind];
+ const level=lvl?'<b>Liv. '+lvl+'</b>':'<b class="department-lock">'+LOCK+'Bloccato</b>';
+ return '<article class="production-card department is-'+kind+(open?' is-expanded':'')+'" data-department="'+id+'"><h3><button type="button" class="department-head" data-action="department" data-id="'+id+'" aria-expanded="'+open+'"><img src="'+DEPARTMENT_ART[id]+'" alt="" width="512" height="512"><span class="department-name"><strong>'+esc(d.name)+'</strong><span class="department-status">'+status+'</span>'+(open&&lvl?'<span>Capacità '+fmt(E.departmentCapacity(state,id),2)+' kg/h</span>':'')+'</span>'+level+'<i class="chevron" aria-hidden="true"></i></button></h3>'+
+ (open?'<div class="department-body">'+departmentBody(id,keys,rates,lvl,spec)+'</div>':'')+'</article>';
+}
+function departmentBody(id,keys,rates,lvl,spec){
+ if(!lvl)return '<p class="card-note">Reparto non ancora attivabile.</p>';
+ const note=reason=>'<small>'+esc(reason.replace(/\.$/,''))+'</small>';
+ const upgrade=E.isPending(state,'department',id)?badge('In coda / attivo','good'):spec.locked?'<button type="button" disabled>Potenzia'+note(spec.locked)+'</button>':
+ '<button type="button" data-action="enqueue" '+actionAttrs('department',id)+'>'+(E.canAfford(state,spec)?'Potenzia':'Accoda')+note('Liv. '+spec.level)+'</button>';
+ const cost=spec.locked?'':'<div class="department-cost"><span>Potenziamento al livello '+spec.level+'</span>'+costLine(spec)+'</div>';
+ if(!keys.length)return '<p class="card-note">Nessuna risorsa sbloccata in questa generazione.</p>'+cost+'<div class="department-foot"><span></span>'+upgrade+'</div>';
+ return '<form data-form="allocation" data-id="'+id+'">'+keys.map(k=>'<div class="allocation-row">'+materialIcon(k)+'<label for="alloc-'+k+'">'+esc(MATERIALS[k].name)+'<span class="rate" data-rate="'+k+'">'+fmt(rates[k]||0,2)+' kg/h</span></label>'+stepper('alloc-'+k,k,state.allocation[id]?.[k]||0,{min:'0',max:'100',step:'1',label:'% '+MATERIALS[k].name})+'<span class="percent" aria-hidden="true">%</span></div>').join('')+
+ cost+'<div class="department-foot"><span class="allocation-total" data-allocation-total></span><button class="primary" type="submit">Applica</button>'+upgrade+'</div></form>';
+}
 function renderMine(){
  if(!state.buildings.mine)return notBuilt('mine','Complesso minerario non costruito','Sblocca Infrastrutture metallurgiche e raggiungi HUB2.');
  const rates=E.miningRates(state),total=Object.values(rates).reduce((a,b)=>a+b,0),stopped=E.storageAlert(state)?.full,levels=Object.keys(DEPARTMENTS).map(id=>state.departments[id]);
- return productionHero('mine',B.picture('mine',B.stageOf('mine',state.buildings.mine,state.departments)),'<p>'+levels.filter(Boolean).length+'/'+levels.length+' reparti attivi</p><strong id="mine-total">'+fmt(stopped?0:total,2)+' kg/h</strong><p class="tiny '+(stopped?'warn':'')+'">'+(stopped?'Estrazione sospesa: magazzino pieno, riparte quando si libera spazio.':'Estrazione attiva, anche offline.')+'</p>')+
- '<div class="production-list">'+Object.entries(DEPARTMENTS).map(([id,d])=>{const lvl=state.departments[id],keys=d.resources.filter(x=>E.unlockedMaterial(state,x)),spec=E.describeDepartment(state,id);
- const capacity=E.departmentCapacity(state,id);
- return '<article class="production-card'+(lvl?'':' is-off')+'"><header><h3>'+esc(d.name)+(lvl?' · Liv. '+lvl:'')+'</h3><span>'+(lvl?'Capacità <strong>'+fmt(capacity,2)+' kg/h</strong>':'Bloccato')+'</span></header>'+
- (keys.length?'<form class="allocation" data-form="allocation" data-id="'+id+'">'+keys.map(k=>'<div class="allocation-row">'+materialIcon(k)+'<label for="alloc-'+k+'">'+esc(MATERIALS[k].name)+'<span class="rate" data-rate="'+k+'">'+fmt(rates[k]||0,2)+' kg/h</span></label><span class="percent"><input id="alloc-'+k+'" name="'+k+'" type="number" inputmode="numeric" min="0" max="100" step="1" value="'+draft('alloc-'+k,state.allocation[id]?.[k]||0)+'" aria-label="% '+esc(MATERIALS[k].name)+'"><i aria-hidden="true">%</i></span></div>').join('')+'<div class="card-row"><span class="allocation-total" data-allocation-total></span><button class="primary" type="submit">Applica</button></div></form>':'<p class="card-note">'+(lvl?'Nessuna risorsa sbloccata in questa generazione.':'Reparto non ancora attivabile.')+'</p>')+
- (lvl?'<div class="card-row card-upgrade">'+(spec.locked?'<p class="card-note">Livello '+spec.level+': '+esc(spec.locked)+'</p>':costLine(spec))+buttonFor('department',id,spec,'Potenzia reparto')+'</div>':'')+'</article>';}).join('')+'</div>';
+ return '<section class="production-hero mine-overview" aria-label="'+esc(BUILDINGS.mine.name)+'"><div><h2>'+esc(BUILDINGS.mine.name)+' · Liv. '+state.buildings.mine+'</h2><p class="mine-state '+(stopped?'is-stopped':total?'is-running':'')+'"><i aria-hidden="true"></i>'+(stopped?'Sospesa: magazzino pieno':total?'Estrazione attiva':'Nessuna estrazione')+' · '+levels.filter(Boolean).length+'/'+levels.length+' reparti</p></div><strong id="mine-total">'+fmt(stopped?0:total,2)+' <span>kg/h</span></strong></section>'+
+ '<div class="production-list department-list">'+Object.entries(DEPARTMENTS).map(([id,d])=>departmentCard(id,d,rates,stopped)).join('')+'</div>';
 }
 const recipeParts=r=>r.kind==='refine'?[[r.input,1]]:Object.entries(r.ingredients);
 const batchOf=id=>Math.round(Number(drafts['qty-'+id]??10)*1000);
+// In a composition the ingredients are all refined: the short name leaves room for the percentage.
+const shortName=id=>MATERIALS[id].name.replace(/ raffinato$/,'');
+const LOCK='<svg class="lock-icon" viewBox="0 0 20 24" aria-hidden="true"><path d="M5 10V7a5 5 0 0 1 10 0v3" fill="none" stroke="currentColor" stroke-width="2.6"/><rect x="2" y="10" width="16" height="12" rx="2" fill="currentColor"/></svg>';
+// An alloy not yet available: picture, composition and the requirement that is really missing.
+function lockedAlloy(id,r,locked){
+ const need=state.researched[r.unlock]?locked.replace(/\.$/,''):'Richiede ricerca '+r.unlock;
+ return '<article class="production-card alloy-locked" data-recipe="'+id+'">'+materialIcon(r.output)+'<div><h3>'+esc(MATERIALS[r.output].name)+(stock(r.output)?' <span>Scorta <strong data-output-stock></strong></span>':'')+'</h3><p class="alloy-mix">'+recipeParts(r).map(([m,share])=>'<span>'+materialIcon(m,'inline')+esc(shortName(m))+' <b>'+fmt(share*100,1)+'%</b></span>').join('')+'</p><p class="alloy-need">'+LOCK+esc(need)+'</p></div></article>';
+}
 function material(id,role,recipe,share){
- return '<figure class="recipe-material" data-'+role+'="'+id+'"><div>'+materialIcon(id)+'</div><figcaption><span>'+esc(MATERIALS[id].name)+(share?' <small>'+fmt(share*100,1)+'%</small>':'')+'</span><strong data-amount></strong>'+(role==='input'?'<small data-have></small>':'')+'</figcaption></figure>';
+ return '<figure class="recipe-material" data-'+role+'="'+id+'"><div>'+materialIcon(id)+'</div><figcaption>'+(share?'<span>'+esc(shortName(id))+' <b>'+fmt(share*100,1)+'%</b></span>':'<span>'+esc(MATERIALS[id].name)+'</span>')+'<strong data-amount></strong>'+(role==='input'?'<small data-have></small>':'')+'</figcaption></figure>';
 }
 function renderRecipes(kind){
  if(!state.buildings.furnace)return notBuilt('furnace','Altoforno non costruito','Disponibile da HUB2 con Infrastrutture metallurgiche.');
@@ -498,9 +530,10 @@ function renderRecipes(kind){
  return productionHero('furnace',stage===1?'<img class="furnace-art" src="./assets/production/furnace.webp" alt="" width="532" height="283">':B.picture('furnace',stage),'<p id="furnace-slots"></p><p class="tiny" id="furnace-queue"></p>')+
  '<div class="production-list">'+Object.entries(RECIPES).filter(([,r])=>r.kind===kind).map(([id,r])=>{
  const locked=E.describeRecipe(state,id,10000).locked,target=state.autoTargets[id]||0,parts=recipeParts(r);
- return '<article class="production-card recipe-card'+(locked?' is-off':'')+'" data-recipe="'+id+'"><header><h3>'+esc(r.name)+'</h3><span>Scorta <strong data-output-stock></strong></span></header>'+
+ if(locked&&!refine)return lockedAlloy(id,r,locked);
+ return '<article class="production-card recipe-card'+(locked?' is-off':'')+'" data-recipe="'+id+'"><header><h3>'+esc(refine?r.name:MATERIALS[r.output].name)+'</h3><span>Scorta <strong data-output-stock></strong></span></header>'+
  '<div class="recipe-flow parts-'+parts.length+'">'+parts.map(([m,share])=>material(m,'input',id,refine?0:share)).join('<span class="flow-sign" aria-hidden="true">+</span>')+'<span class="flow-sign arrow" aria-label="produce">→</span>'+material(r.output,'output',id)+'</div>'+
- '<p class="recipe-yield"><span>Resa <strong>'+fmt((refine?r.yieldRate:1)*100,1)+'%</strong></span></p>'+
+ (refine?'<p class="recipe-yield"><span>Resa <strong>'+fmt(r.yieldRate*100,1)+'%</strong></span></p>':'<hr>')+
  (locked?'<p class="card-note locked-note">'+esc(locked)+'</p>':
  '<form class="recipe-row" data-form="process" data-id="'+id+'"><label for="qty-'+id+'">'+(refine?'Input (kg)':'Output (kg)')+'</label>'+stepper('qty-'+id,'qty',10,{min:'.001',step:'.001',label:r.name})+'<span class="recipe-quote" data-quote="'+id+'"></span><button class="primary" type="submit">Accoda</button></form>'+
  '<form class="recipe-row" data-form="target" data-id="'+id+'"><label for="target-'+id+'">Scorta obiettivo (kg)</label>'+stepper('target-'+id,'target',target/1000,{min:'0',step:'.001',label:'scorta obiettivo, '+MATERIALS[r.output].name})+(target?'<button type="submit">Aggiorna</button><button data-action="stop-auto" data-id="'+id+'" type="button">Disattiva</button>':'<span class="recipe-quote"></span><button type="submit">Attiva</button>')+'</form>')+'</article>';}).join('')+'</div>';
@@ -898,6 +931,7 @@ document.addEventListener('click',event=>{
  if(a.action==='market-link')return openMarket(a.item);
  if(a.action==='prod-tab'){prodTab=a.tab;render(true);return;}
  if(a.action==='production-link'){prodTab=a.tab;navigate('production');return;}
+ if(a.action==='department'){openDepartments.has(a.id)?openDepartments.delete(a.id):openDepartments.add(a.id);render(true);return;}
  if(a.action==='step')return stepField(a.id,Number(a.dir));
  if(a.action==='enqueue')return result(E.enqueue(state,a.kind,a.id));
  if(a.action==='prototype')return result(E.queuePrototype(state));
