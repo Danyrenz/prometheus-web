@@ -1,10 +1,11 @@
 /* PROMETHEUS offline shell. Player state remains in localStorage. */
 const CACHE_PREFIX='prometheus-shell-';
-const CACHE_VERSION=CACHE_PREFIX+'0.8.2';
+const CACHE_VERSION=CACHE_PREFIX+'0.9.0';
 const ASSETS=[
- './index.html','./style.css','./src/app.js','./src/data.js','./src/armour.js','./src/missions.js','./src/engine.js','./src/base.js',
+ './index.html','./style.css','./src/app.js','./src/data.js','./src/armour.js','./src/missions.js','./src/engine.js','./src/base.js','./src/tree.js',
  './manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png',
  './icons/icon-maskable-512.png','./icons/apple-touch-icon.png','./assets/hub-base.webp','./assets/prometheus-logo.webp',
+ './assets/research/industry.webp','./assets/research/metallurgy.webp','./assets/research/structures.webp','./assets/research/maintenance.webp',
  './assets/buildings/power-1.webp','./assets/buildings/power-2.webp','./assets/buildings/power-3.webp','./assets/buildings/power-4.webp',
  './assets/buildings/hangar-1.webp','./assets/buildings/hangar-2.webp','./assets/buildings/hangar-3.webp','./assets/buildings/hangar-4.webp',
  './assets/buildings/warehouse-1.webp','./assets/buildings/warehouse-2.webp','./assets/buildings/warehouse-3.webp','./assets/buildings/warehouse-4.webp',

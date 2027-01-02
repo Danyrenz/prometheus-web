@@ -3,6 +3,7 @@ import * as A from './armour.js';
 import * as M from './missions.js';
 import * as E from './engine.js';
 import * as B from './base.js';
+import * as T from './tree.js';
 const $=id=>document.getElementById(id);
 const SAVE='prometheus-save-v1';
 const fmt=(n,d=0)=>Number(n||0).toLocaleString('it-IT',{maximumFractionDigits:d});
@@ -20,8 +21,9 @@ let saved=false;
 const unreadable=slot.protect&&!!storage;
 const previousNow=state.now;
 E.advance(state,Date.now());
-let page='hub',prodTab='mine',researchFilter='all',branchFilter='all',warehouseFilter='all';
+let page='hub',prodTab='mine',researchFilter='all',warehouseFilter='all';
 let picked=new Set(),missionTab='manual';
+let treeBranch='',researchId='',treeView=null;
 let lotId='',sheet='',mapView=null,dragged=false;
 let armourId=null,partsTab='ordinary',preview=null;
 let lastSignature='',lastOperationsSignature='',toastTimer,opsOpen=false,deferredInstall=null,pendingImport=null;
@@ -320,15 +322,115 @@ function refreshHubTimers(){
   if(progress){const pct=Math.max(0,Math.min(100,(state.now-job.startedAt)/(job.endsAt-job.startedAt)*100));progress.setAttribute('aria-valuenow',String(Math.round(pct)));progress.firstElementChild.style.width=pct+'%';}
  }
 }
+// Research: a tree of linked nodes with the card of the selected technology below it.
+const inBranch=(id,branch)=>branch===T.ALL||RESEARCH[id].branch===branch;
+const researchImage=id=>{const key=T.ART[id];return '<img src="'+(B.SPRITES[key]?.[0]||key)+'" alt="" draggable="false"'+(B.SPRITES[key]?' class="sprite"':'')+'>';};
+function researchState(id){
+ if(state.researched[id])return {kind:'done',icon:'✓',label:'Completata'};
+ const job=state.jobs.find(j=>j.kind==='research'&&j.id===id);
+ if(job)return job.status==='running'?{kind:'running',icon:'◷',label:duration(job.endsAt-state.now),job}:{kind:'queued',icon:'◷',label:'In coda',job};
+ const missing=E.researchRequirements(state,id).filter(x=>!x.met);
+ if(!missing.length)return {kind:'open',icon:FLASK,label:'Disponibile'};
+ const first=missing[0];
+ return {kind:'locked',icon:LOCK,label:first.kind==='research'?missing.length===1?'1 prerequisito':missing.length+' prerequisiti':first.label};
+}
+const FLASK='<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 2h6M8 2v6L3.4 16a1.5 1.5 0 0 0 1.3 2.2h10.6a1.5 1.5 0 0 0 1.3-2.2L12 8V2M5.6 13h8.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></svg>';
+const LOCK='<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6.5 9V6a3.5 3.5 0 0 1 7 0v3" fill="none" stroke="currentColor" stroke-width="2"/><rect x="4" y="9" width="12" height="9" rx="1.5" fill="currentColor"/></svg>';
+// The technology to propose: the current goal, then the first one that can start.
+function suggestedResearch(branch){
+ const goal=currentGoal(),ids=Object.keys(RESEARCH).filter(id=>inBranch(id,branch));
+ return goal.kind==='research'&&ids.includes(goal.id)?goal.id:ids.find(id=>!state.researched[id]&&!E.researchGate(state,id))||ids.find(id=>!state.researched[id])||ids[0];
+}
+function researchNode(n){
+ const r=RESEARCH[n.id],s=researchState(n.id),active=n.id===researchId;
+ const shown=researchFilter==='all'||(researchFilter==='done'?s.kind==='done':s.kind==='open');
+ const place=' style="left:'+n.x+'px;top:'+n.y+'px;width:'+n.width+'px;height:'+n.height+'px"';
+ const attrs=' type="button" data-action="research" data-id="'+n.id+'"'+place;
+ if(n.link)return '<button class="tree-node tree-link is-'+s.kind+'"'+attrs+' aria-label="'+esc(r.name+', '+r.branch+', '+s.label+'. Apri il ramo')+'"><span class="node-body"><strong>'+esc(r.name)+'</strong><small>'+esc(r.branch)+' ›</small></span></button>';
+ return '<button class="tree-node is-'+s.kind+(active?' selected':'')+(shown?'':' dimmed')+'"'+attrs+' aria-pressed="'+active+'" aria-label="'+esc(r.name+', '+s.label)+'"><span class="node-body"><strong>'+esc(r.name)+'</strong>'+researchImage(n.id)+'<span class="node-state"><i>'+s.icon+'</i><span'+(s.kind==='running'?' data-research-time="'+s.job.uid+'"':'')+'>'+esc(s.label)+'</span></span></span></button>';
+}
+function treeMarkup(){
+ const tree=T.treeLayout(treeBranch),near=e=>e.from===researchId||e.to===researchId;
+ const edges=[...tree.edges].sort((a,b)=>near(a)-near(b)).map(e=>'<path class="tree-edge'+(state.researched[e.from]?' done':'')+(near(e)?' near':'')+'" data-from="'+e.from+'" data-to="'+e.to+'" d="'+T.edgePath(e.points)+'"/>').join('');
+ return '<div class="tree-canvas"><div class="tree-plane" style="width:'+tree.width+'px;height:'+tree.height+'px"><svg class="tree-edges" width="'+tree.width+'" height="'+tree.height+'" aria-hidden="true">'+T.blueprint(tree)+edges+'</svg>'+tree.nodes.map(researchNode).join('')+'</div></div>';
+}
+function researchPanel(){
+ const id=researchId,r=RESEARCH[id],spec=E.describeResearch(state,id),s=researchState(id),needs=E.researchRequirements(state,id);
+ const cost=(own,need,text,kind)=>'<span class="research-cost'+(!s.job&&s.kind!=='done'&&own<need?' missing':'')+'"><i class="cost-'+kind+'" aria-hidden="true"></i>'+text+'</span>';
+ const action=s.kind==='done'?'<div class="research-note good">✓ Ricerca completata</div>':
+  s.kind==='running'?'<div class="research-note"><div class="goal-job-row"><span>In corso</span><strong data-research-time="'+s.job.uid+'">'+s.label+'</strong></div><div data-research-meter="'+s.job.uid+'">'+meter((state.now-s.job.startedAt)/(s.job.endsAt-s.job.startedAt)*100)+'</div></div>':
+  s.kind==='queued'?'<div class="research-note queued"><span>In coda · '+esc(E.jobBlock(state,s.job))+'</span>'+iconButton('cancel','Rimuovi','small','data-uid="'+s.job.uid+'"')+'</div>':
+  iconButton('enqueue',E.canAfford(state,spec)?'Avvia ricerca':'Accoda ricerca','research-start primary',actionAttrs('research',id));
+ return '<div class="research-info"><div class="research-art">'+researchImage(id)+'</div><div class="research-copy"><h2>'+esc(r.name)+'</h2><p>'+esc(r.desc)+'</p>'+
+  '<div class="research-costs">'+cost(state.credits,spec.cost.credits,fmt(spec.cost.credits)+' cr','credits')+cost(state.data,spec.cost.data,fmt(spec.cost.data)+' dati','data')+'<span class="research-cost"><i class="cost-time" aria-hidden="true"></i>'+duration(spec.duration)+'</span></div></div></div>'+
+  (s.kind==='locked'?'<div class="research-needs" role="group" aria-label="Requisiti"><span class="needs-title">'+LOCK+'Richiede</span>'+needs.map(x=>{const text=(x.met?'✓ ':'')+x.label;return x.id?'<button type="button" class="need'+(x.met?' met':'')+'" data-action="research" data-id="'+x.id+'">'+esc(text)+' ›</button>':'<span class="need'+(x.met?' met':'')+'">'+esc(text)+'</span>';}).join('')+'</div>':action);
+}
+let lastPanel='';
 function renderResearch(){
- const done=Object.keys(state.researched).length;
- const branches=[...new Set(Object.values(RESEARCH).map(r=>r.branch))];
- let items=Object.entries(RESEARCH).filter(([id,r])=>(branchFilter==='all'||r.branch===branchFilter)&&(researchFilter==='all'||researchFilter==='done'&&state.researched[id]||researchFilter==='open'&&!state.researched[id]&&!E.researchGate(state,id)));
- items.sort(([a,ra],[b,rb])=>Number(!!state.researched[a])-Number(!!state.researched[b])||Number(!!E.researchGate(state,a))-Number(!!E.researchGate(state,b))||ra.hub-rb.hub);
- return head('Ricerca e sviluppo',done+' / '+Object.keys(RESEARCH).length+' tecnologie disponibili in questa versione')+
- '<section class="panel">'+sectionHead('Alberi tecnologici','<span class="meta">'+E.runningCount(state,'research')+' / '+state.buildings.dataCenter*2+' slot</span>')+
- '<div class="filters"><select id="branch-filter" aria-label="Branca"><option value="all">Tutte le branche</option>'+branches.map(b=>'<option '+(b===branchFilter?'selected':'')+'>'+esc(b)+'</option>').join('')+'</select><select id="research-filter" aria-label="Stato">'+[['all','Tutte'],['open','Disponibili'],['done','Completate']].map(([a,b])=>'<option value="'+a+'" '+(a===researchFilter?'selected':'')+'>'+b+'</option>').join('')+'</select></div>'+
- '<div class="cards">'+items.map(([id,r])=>{const spec=E.describeResearch(state,id),done=state.researched[id];return '<article class="research-card '+(!done&&spec.locked?'locked':'')+'"><div class="card-top"><div><div class="tiny muted">'+id+' · Gen. '+r.gen+'</div><h3>'+esc(r.name)+'</h3></div>'+badge(done?'Completata':r.branch,done?'good':'')+'</div><p>'+esc(r.desc)+'</p>'+(done?'':spec.locked?'<p class="tiny">'+esc(spec.locked)+'</p>':costLine(spec))+'<div class="card-foot">'+(done?badge('Attiva','good'):buttonFor('research',id,spec,'Ricerca'))+'</div></article>';}).join('')+'</div>'+(items.length?'':'<p class="empty">Nessuna ricerca corrisponde al filtro.</p>')+'</section>';
+ if(!treeBranch){const goal=currentGoal();treeBranch=goal.kind==='research'?RESEARCH[goal.id].branch:T.BRANCHES[0];}
+ if(!RESEARCH[researchId]||!inBranch(researchId,treeBranch))researchId=suggestedResearch(treeBranch);
+ const ids=Object.keys(RESEARCH).filter(id=>inBranch(id,treeBranch)),name=b=>b===T.ALL?'Albero completo':b;
+ lastPanel=researchPanel();
+ return '<section class="research-screen"><header class="research-head"><h1>Ricerca e sviluppo</h1><p>'+E.runningCount(state,'research')+'/'+state.buildings.dataCenter*2+' ricerche attive</p></header>'+
+ '<div class="branch-tabs-wrap"><div id="branch-tabs" class="branch-tabs" role="group" aria-label="Rami di ricerca">'+[...T.BRANCHES,T.ALL].map(b=>'<button type="button" data-action="branch" data-id="'+esc(b)+'" class="'+(b===treeBranch?'active':'')+'" aria-pressed="'+(b===treeBranch)+'">'+esc(name(b))+'</button>').join('')+'</div><span class="tabs-more" aria-hidden="true">›</span></div>'+
+ '<div class="branch-bar"><h2>'+esc(name(treeBranch))+'</h2><span>'+ids.filter(id=>state.researched[id]).length+'/'+ids.length+'<span> completate</span></span><select id="research-filter" aria-label="Evidenzia per stato">'+[['all','Tutte'],['open','Disponibili'],['done','Completate']].map(([a,b])=>'<option value="'+a+'" '+(a===researchFilter?'selected':'')+'>'+b+'</option>').join('')+'</select></div>'+
+ '<div class="tree-area"><div id="tree-scroll" class="tree-scroll">'+treeMarkup()+'</div><div class="tree-tools">'+[['in','Ingrandisci albero','+'],['out','Riduci albero','−'],['fit','Tutto l’albero o vista ravvicinata','⤢']].map(([id,label,icon])=>'<button type="button" data-action="tree-zoom" data-id="'+id+'" aria-label="'+label+'">'+icon+'</button>').join('')+'</div></div>'+
+ '<section id="research-panel" class="research-panel" aria-label="Ricerca selezionata">'+lastPanel+'</section></section>';
+}
+// Tree camera: x and y are the point of the tree at the centre of the screen.
+const treeBox=()=>document.querySelector('#tree-scroll');
+function readTree(){
+ const el=treeBox(),cam=treeView?.camera;if(!el?.clientWidth||!cam)return;
+ treeView.x=(el.scrollLeft+el.clientWidth/2-cam.offsetX)/cam.zoom;treeView.y=(el.scrollTop+el.clientHeight/2-cam.offsetY)/cam.zoom;
+}
+function applyTree(){
+ const el=treeBox(),canvas=el?.firstElementChild,plane=canvas?.firstElementChild;if(!el?.clientWidth||!plane)return;
+ const tree=T.treeLayout(treeBranch);
+ if(!treeView){
+  // First view: readable size, with the selected technology on screen and the roots at the top when possible.
+  const n=tree.nodes.find(n=>n.id===researchId),z=T.openingZoom(el.clientHeight);
+  // The nearest card of the same row stays on screen too.
+  const beside=tree.nodes.filter(m=>m!==n&&m.row===n.row&&Math.abs(m.x-n.x)<n.width*1.4).sort((a,b)=>Math.abs(a.x-n.x)-Math.abs(b.x-n.x))[0];
+  treeView={zoom:z,x:((beside||n).x+n.x+n.width)/2,y:Math.min(n.y+n.height/2+Math.max(0,el.clientHeight/2/z-n.height/2-30),tree.height)};
+ }
+ const cam=T.treeCamera(tree,el.clientWidth,el.clientHeight,treeView.zoom);
+ Object.assign(treeView,{zoom:cam.zoom,camera:cam});
+ canvas.style.width=cam.width+'px';canvas.style.height=cam.height+'px';
+ plane.style.transform='translate('+cam.offsetX+'px,'+cam.offsetY+'px) scale('+cam.zoom+')';
+ el.scrollLeft=treeView.x*cam.zoom+cam.offsetX-el.clientWidth/2;el.scrollTop=treeView.y*cam.zoom+cam.offsetY-el.clientHeight/2;
+ for(const [id,off] of [['in',cam.zoom>=T.TREE_ZOOM.max-.001],['out',cam.zoom<=cam.min+.001]]){const b=document.querySelector('[data-action="tree-zoom"][data-id="'+id+'"]');if(b)b.disabled=off;}
+}
+// The point of the tree under (fromX, fromY) moves under (toX, toY): it stays between the fingers.
+function zoomTree(factor,from,to=from){
+ readTree();const el=treeBox(),cam=treeView?.camera;if(!cam)return;
+ const box=el.getBoundingClientRect(),c={x:box.left+el.clientWidth/2,y:box.top+el.clientHeight/2};from||=c;to||=c;
+ const px=treeView.x+(from.x-c.x)/cam.zoom,py=treeView.y+(from.y-c.y)/cam.zoom;
+ const next=T.treeCamera(T.treeLayout(treeBranch),el.clientWidth,el.clientHeight,cam.zoom*factor).zoom;
+ Object.assign(treeView,{zoom:next,x:px-(to.x-c.x)/next,y:py-(to.y-c.y)/next});applyTree();
+}
+function showBranch(branch,id=''){treeBranch=branch;researchId=id;treeView=null;render(true);}
+function selectResearch(id){
+ if(dragged||!RESEARCH[id])return;
+ if(!inBranch(id,treeBranch))return showBranch(RESEARCH[id].branch,id);
+ researchId=id;render(true);
+ // A card reached from the panel, or cut by the edge, comes into view.
+ const el=treeBox(),cam=treeView?.camera;if(!el?.clientWidth||!cam)return;
+ const n=T.treeLayout(treeBranch).nodes.find(n=>n.id===id),z=cam.zoom,gap=10,x=n.x*z+cam.offsetX,y=n.y*z+cam.offsetY;
+ const into=(start,size,scroll,view)=>start-gap<scroll?start-gap:start+size+gap>scroll+view?start+size+gap-view:scroll;
+ const left=into(x,n.width*z,el.scrollLeft,el.clientWidth),top=into(y,n.height*z,el.scrollTop,el.clientHeight);
+ if(left!==el.scrollLeft||top!==el.scrollTop)el.scrollTo({left,top,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+}
+function placeTabs(){
+ const el=$('branch-tabs'),active=el?.querySelector?.('.active');if(!active)return;
+ el.scrollLeft=active.offsetLeft-(el.clientWidth-active.offsetWidth)/2;markTabs();
+}
+function markTabs(){const el=$('branch-tabs');el?.parentElement?.classList.toggle('more',el.scrollLeft+el.clientWidth<el.scrollWidth-4);}
+function refreshResearch(){
+ for(const el of document.querySelectorAll('[data-research-time]')){const j=state.jobs.find(j=>j.uid===Number(el.dataset.researchTime));if(j)el.textContent=duration(j.endsAt-state.now);}
+ for(const el of document.querySelectorAll('[data-research-meter]')){const j=state.jobs.find(j=>j.uid===Number(el.dataset.researchMeter)),bar=el.querySelector('i');if(j&&bar)bar.style.width=Math.min(100,(state.now-j.startedAt)/(j.endsAt-j.startedAt)*100)+'%';}
+ // Credits and data change while the page is open: the card follows them.
+ if(researchState(researchId).kind==='running')return;
+ const html=researchPanel();if(html!==lastPanel){lastPanel=html;$('research-panel').innerHTML=html;}
 }
 function renderMine(){
  if(!state.buildings.mine)return '<div class="panel"><h2>Complesso minerario non costruito</h2><p class="muted tiny">Sblocca Infrastrutture metallurgiche e raggiungi HUB2.</p>'+iconButton('nav','Vai all’HUB','primary','data-page="hub"')+'</div>';
@@ -617,7 +719,7 @@ function importSave(){
  if(!pendingImport)return;
  try{E.advance(pendingImport,Date.now());}
  catch{pendingImport=null;$('import-dialog').close();toast('Impossibile ripristinare il salvataggio.',true);return;}
- state=pendingImport;pendingImport=null;$('import-dialog').close();page='hub';lotId='';sheet='';mapView=null;picked.clear();location.hash='hub';lastSignature='';
+ state=pendingImport;pendingImport=null;$('import-dialog').close();page='hub';lotId='';sheet='';mapView=null;treeBranch='';researchId='';treeView=null;picked.clear();location.hash='hub';lastSignature='';
  save();render(true);toast('Salvataggio ripristinato.');
 }
 window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();deferredInstall=event;if($('settings-dialog').open)showSettings();});
@@ -659,17 +761,19 @@ function marketQuote(){
 }
 function render(force=false){
  document.body?.classList?.toggle('on-hub',page==='hub');
+ document.body?.classList?.toggle('on-research',page==='research');
  document.body?.classList?.toggle('in-mission',page==='missions'&&state.mission?.status==='active');
  renderResources();renderStorageAlert();renderActivity();refreshOperations();
  const sig=signature(),editing=document.activeElement?.matches('#view input, #view select');
  if(force||sig!==lastSignature&&!editing){
-  readMap();
+  readMap();readTree();
   const facility=document.querySelector('.facility-scroll'),facilityTop=facility?.dataset.buildingId===lotId?facility.scrollTop:0;
   const futureOpen=!!$('future-structures')?.open,partsOpen=!!$('armour-parts')?.open,focus=document.activeElement?.closest?.('#view [data-action]')?.dataset;
   renderNav();
   $('view').innerHTML=({hub:renderHub,research:renderResearch,production:renderProduction,hangar:renderHangar,missions:renderMissions,warehouse:renderWarehouse}[page]||renderHub)();
   if(futureOpen&&$('future-structures'))$('future-structures').open=true;
   applyMap();
+  if(page==='research'){applyTree();placeTabs();}
   const newFacility=document.querySelector('.facility-scroll');if(newFacility)newFacility.scrollTop=facilityTop;
   if(partsOpen&&$('armour-parts'))$('armour-parts').open=true;
   // Keyboard players keep their place on the map and on the action buttons.
@@ -677,6 +781,7 @@ function render(force=false){
   lastSignature=sig;
  }
  if(page==='hub'){refreshHubTimers();refreshBuildingSheet();}
+ if(page==='research')refreshResearch();
  if(page==='missions')refreshExpeditions();
  if(page==='warehouse'){
   const c=$('warehouse-capacity'),d=$('storage-detail');
@@ -700,6 +805,9 @@ document.addEventListener('click',event=>{
  if(a.action==='sheet'){sheet=sheet===a.id?'':a.id;lotId='';render(true);return;}
  if(a.action==='close-sheet')return closeSheet();
  if(a.action==='zoom')return zoomMap(a.id==='in'?1.3:1/1.3);
+ if(a.action==='research')return selectResearch(a.id);
+ if(a.action==='branch')return showBranch(a.id);
+ if(a.action==='tree-zoom'){if(a.id!=='fit')return zoomTree(a.id==='in'?1.3:1/1.3);if(treeView?.camera&&treeView.zoom<=treeView.camera.min+.001){treeView=null;return applyTree();}return zoomTree(1e-6);}
  if(a.action==='market-link')return openMarket(a.item);
  if(a.action==='prod-tab'){prodTab=a.tab;render(true);return;}
  if(a.action==='production-link'){prodTab=a.tab;navigate('production');return;}
@@ -742,7 +850,7 @@ document.addEventListener('click',event=>{
  if(a.action==='confirm-import')return importSave();
  if(a.action==='ask-reset'){if($('settings-dialog').open)$('settings-dialog').close();return $('reset-dialog').showModal();}
  if(a.action==='close-reset')return $('reset-dialog').close();
- if(a.action==='reset'){$('reset-dialog').close();state=E.createGame();page='hub';lotId='';sheet='';mapView=null;picked.clear();location.hash='hub';lastSignature='';save();render(true);toast('Nuova partita avviata.');}
+ if(a.action==='reset'){$('reset-dialog').close();state=E.createGame();page='hub';lotId='';sheet='';mapView=null;treeBranch='';researchId='';treeView=null;picked.clear();location.hash='hub';lastSignature='';save();render(true);toast('Nuova partita avviata.');}
 });
 document.addEventListener('submit',event=>{
  const f=event.target.closest('form[data-form]');if(!f)return;event.preventDefault();E.advance(state,Date.now());
@@ -756,7 +864,6 @@ document.addEventListener('submit',event=>{
 document.addEventListener('change',event=>{
  const el=event.target;
  if(el.id==='research-filter'){researchFilter=el.value;render(true);}
- if(el.id==='branch-filter'){branchFilter=el.value;render(true);}
  if(el.id==='warehouse-filter'){warehouseFilter=el.value;render(true);}
  if(el.id==='armour-select'){armourId=Number(el.value);preview=null;render(true);}
  if(el.matches?.('[data-slot-select]')){preview=Number(el.value)||null;render(true);}
@@ -772,16 +879,22 @@ document.addEventListener('input',event=>{
   if(span)span.textContent=q.locked?q.locked:fmt(q.cost.credits)+' cr · '+duration(q.duration);
  }
 });
-// Two fingers zoom the map, one finger scrolls it natively; a mouse can drag it.
-let pinch=0,drag=null;
-const spread=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
-document.addEventListener('touchstart',event=>{pinch=event.touches.length===2&&event.target.closest?.('#base-scroll')?spread(event.touches):0;},{passive:true});
-document.addEventListener('touchmove',event=>{if(!pinch||event.touches.length!==2)return;event.preventDefault();const now=spread(event.touches);if(Math.abs(now/pinch-1)>.02){zoomMap(now/pinch);pinch=now;}},{passive:false});
+// Two fingers zoom the map or the research tree, one finger scrolls them natively; a mouse can drag them.
+let pinch=0,pinchAt=null,drag=null;
+const PANES='#base-scroll,#tree-scroll';
+const spread=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY),between=t=>({x:(t[0].clientX+t[1].clientX)/2,y:(t[0].clientY+t[1].clientY)/2});
+document.addEventListener('touchstart',event=>{const on=event.touches.length===2&&event.target.closest?.(PANES);pinch=on?spread(event.touches):0;pinchAt=on?between(event.touches):null;},{passive:true});
+document.addEventListener('touchmove',event=>{
+ if(!pinch||event.touches.length!==2)return;event.preventDefault();const now=spread(event.touches);
+ if(page==='research'){const at=between(event.touches);zoomTree(now/pinch,pinchAt,at);pinch=now;pinchAt=at;}
+ else if(Math.abs(now/pinch-1)>.02){zoomMap(now/pinch);pinch=now;}
+},{passive:false});
 document.addEventListener('touchend',()=>{pinch=0;},{passive:true});
-document.addEventListener('pointerdown',event=>{dragged=false;const el=event.pointerType==='mouse'&&event.button===0&&event.target.closest?.('#base-scroll');drag=el?{el,x:event.clientX,y:event.clientY,left:el.scrollLeft,top:el.scrollTop}:null;});
+document.addEventListener('scroll',event=>{if(event.target?.id==='branch-tabs')markTabs();},{capture:true,passive:true});
+document.addEventListener('pointerdown',event=>{dragged=false;const el=event.pointerType==='mouse'&&event.button===0&&event.target.closest?.(PANES);drag=el?{el,x:event.clientX,y:event.clientY,left:el.scrollLeft,top:el.scrollTop}:null;});
 document.addEventListener('pointermove',event=>{if(!drag)return;const dx=event.clientX-drag.x,dy=event.clientY-drag.y;if(Math.hypot(dx,dy)>5)dragged=true;if(dragged){drag.el.scrollLeft=drag.left-dx;drag.el.scrollTop=drag.top-dy;}});
 document.addEventListener('pointerup',()=>{drag=null;});
-window.addEventListener('resize',()=>{if(page==='hub'){readMap();applyMap();}});
+window.addEventListener('resize',()=>{if(page==='hub'){readMap();applyMap();}if(page==='research'){applyTree();markTabs();}});
 window.addEventListener('hashchange',()=>{const id=location.hash.slice(1);if(id!==page&&navItems.some(([p])=>p===id&&id!=='pilot')){page=id;render(true);}});
 window.addEventListener('pagehide',()=>{E.advance(state,Date.now());save();});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){E.advance(state,Date.now());render(true);save();}else{E.advance(state,Date.now());save();}});

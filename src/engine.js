@@ -293,6 +293,15 @@ export function researchGate(s,id){
  const needed=r.prereqs.filter(x=>!researchDone(s,x));
  return needed.length?'Richiede '+needed.map(x=>RESEARCH[x]?.name||x).join(', ')+'.':'';
 }
+// The same conditions as researchGate, one by one, for the research card. Read-only.
+export function researchRequirements(s,id){
+ const r=RESEARCH[id];if(!r)return [];
+ const rows=[{kind:'hub',label:'HUB '+r.hub,met:hub(s)>=r.hub}];
+ if(id==='INF-055')rows.push({kind:'building',label:BUILDINGS.power.name+' 1',met:!!s.buildings.power});
+ const level=r.department?s.departments[r.department]:r.building==='command'?effectiveHub(hub(s)):s.buildings[r.building];
+ if(r.building!=='command'||level<r.gen)rows.push({kind:'building',label:BUILDINGS[r.building].name+' '+r.gen,met:level>=r.gen});
+ return [...rows,...r.prereqs.map(x=>({kind:'research',id:x,label:RESEARCH[x].name,met:researchDone(s,x)}))];
+}
 export function describeResearch(s,id){
  const r=RESEARCH[id];if(!r)return {locked:'Ricerca sconosciuta.'};
  const t=RESEARCH_COST[r.gen],level=r.department?s.departments[r.department]:r.building==='command'?effectiveHub(hub(s)):s.buildings[r.building];
