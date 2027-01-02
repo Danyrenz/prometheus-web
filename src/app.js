@@ -324,7 +324,7 @@ function refreshHubTimers(){
 }
 // Research: a tree of linked nodes with the card of the selected technology below it.
 const inBranch=(id,branch)=>branch===T.ALL||RESEARCH[id].branch===branch;
-const researchImage=id=>'<span class="research-image">'+(T.THUMBNAILS[id]?'<img class="thumb" src="'+T.THUMBNAILS[id]+'" alt="" draggable="false">':'<img class="sprite" src="'+B.SPRITES[T.BUILDING_ART[id]][0]+'" alt="" draggable="false">')+'</span>';
+const researchImage=id=>'<span class="research-image"><img class="thumb" src="'+T.THUMBNAILS[id]+'" alt="" draggable="false"></span>';
 const statusIcon=kind=>'<img class="status-icon" src="'+T.STATUS[kind]+'" alt="">';
 function researchState(id){
  if(state.researched[id])return {kind:'done',icon:'completed',label:'Completata'};

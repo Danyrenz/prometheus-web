@@ -21,7 +21,7 @@ const PLACES={
   'INF-035':[3,3],'INF-003':[7.5,3],'MEC-001':[9.5,3],'INF-004':[10.5,3],'ENE-002':[11.5,3],'ENE-003':[12.5,3],'ENE-031':[13.5,3],'MET-002':[14.5,3],
   'MET-014':[14,4],'MET-013':[15,4]}
 };
-// Graphic pack by Daniele: a miniature for each technology of the illustrated branches, the blueprint and the status icons.
+// Graphic pack by Daniele: a miniature for each technology, the blueprint and the status icons.
 export const THUMBNAILS={
  'INF-001':'./assets/research/thumbnails/INF-001.webp',
  'INF-002':'./assets/research/thumbnails/INF-002.webp',
@@ -48,7 +48,10 @@ export const THUMBNAILS={
  'ENE-002':'./assets/research/thumbnails/ENE-002.webp',
  'ENE-003':'./assets/research/thumbnails/ENE-003.webp',
  'ENE-031':'./assets/research/thumbnails/ENE-031.webp',
- 'ENE-051':'./assets/research/thumbnails/ENE-051.webp'
+ 'ENE-051':'./assets/research/thumbnails/ENE-051.webp',
+ 'MEC-001':'./assets/research/thumbnails/MEC-001.webp',
+ 'IND-001':'./assets/research/thumbnails/IND-001.webp',
+ 'IND-101':'./assets/research/thumbnails/IND-101.webp'
 };
 export const BACKGROUND='./assets/research/background.webp';
 export const STATUS={
@@ -58,10 +61,6 @@ export const STATUS={
  completed:'./assets/research/status/completed.webp',
  locked:'./assets/research/status/locked.webp',
  duration:'./assets/research/status/duration.webp'
-};
-// The other branches are not illustrated yet: they keep the building they concern (a key of SPRITES).
-export const BUILDING_ART={
- 'MEC-001':'robotics-2','IND-001':'mine-1','IND-101':'mine-2'
 };
 const layouts=new Map();
 export function treeLayout(branch){
