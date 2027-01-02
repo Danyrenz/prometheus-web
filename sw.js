@@ -1,6 +1,6 @@
 /* PROMETHEUS offline shell. Player state remains in localStorage. */
 const CACHE_PREFIX='prometheus-shell-';
-const CACHE_VERSION=CACHE_PREFIX+'0.9.4';
+const CACHE_VERSION=CACHE_PREFIX+'0.10.0';
 const ASSETS=[
  './index.html','./style.css','./src/app.js','./src/data.js','./src/armour.js','./src/missions.js','./src/engine.js','./src/base.js','./src/tree.js',
  './manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png',
@@ -25,7 +25,33 @@ const ASSETS=[
  './assets/buildings/command-11.webp',
  './assets/buildings/command-16.webp',
  './assets/buildings/command-21.webp',
- './assets/buildings/command-30.webp'
+ './assets/buildings/command-30.webp',
+ './assets/production/furnace.webp',
+ './assets/materials/ironOre.webp',
+ './assets/materials/copperOre.webp',
+ './assets/materials/tinOre.webp',
+ './assets/materials/coal.webp',
+ './assets/materials/silicaOre.webp',
+ './assets/materials/petroleum.webp',
+ './assets/materials/lithiumOre.webp',
+ './assets/materials/aluminumOre.webp',
+ './assets/materials/nickelOre.webp',
+ './assets/materials/manganeseOre.webp',
+ './assets/materials/cobaltOre.webp',
+ './assets/materials/iron.webp',
+ './assets/materials/copper.webp',
+ './assets/materials/tin.webp',
+ './assets/materials/carbon.webp',
+ './assets/materials/silica.webp',
+ './assets/materials/lithium.webp',
+ './assets/materials/aluminum.webp',
+ './assets/materials/nickel.webp',
+ './assets/materials/manganese.webp',
+ './assets/materials/cobalt.webp',
+ './assets/materials/steel.webp',
+ './assets/materials/bronze.webp',
+ './assets/materials/dural.webp',
+ './assets/materials/nickelSteel.webp'
 ];
 const abs=path=>new URL(path,self.registration.scope).href;
 self.addEventListener('install',event=>{

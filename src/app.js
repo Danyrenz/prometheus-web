@@ -13,6 +13,35 @@ const duration=ms=>{const s=Math.max(0,Math.ceil(ms/1000));return s>=3600?Math.f
 const badge=(text,cls='')=>'<span class="badge '+cls+'">'+esc(text)+'</span>';
 const stock=id=>state.stock[id]||0;
 const navItems=[['hub','HUB','command-5'],['research','Ricerca','dataCenter-1'],['production','Produzione','furnace-1'],['hangar','Hangar','hangar-1'],['warehouse','Magazzino','warehouse-1'],['missions','Missioni','logistics-3'],['pilot','Pilota','robotics-1']];
+// Material pictures by Daniele, one per ID of MATERIALS.
+const MATERIAL_ART={
+ ironOre:'./assets/materials/ironOre.webp',
+ copperOre:'./assets/materials/copperOre.webp',
+ tinOre:'./assets/materials/tinOre.webp',
+ coal:'./assets/materials/coal.webp',
+ silicaOre:'./assets/materials/silicaOre.webp',
+ petroleum:'./assets/materials/petroleum.webp',
+ lithiumOre:'./assets/materials/lithiumOre.webp',
+ aluminumOre:'./assets/materials/aluminumOre.webp',
+ nickelOre:'./assets/materials/nickelOre.webp',
+ manganeseOre:'./assets/materials/manganeseOre.webp',
+ cobaltOre:'./assets/materials/cobaltOre.webp',
+ iron:'./assets/materials/iron.webp',
+ copper:'./assets/materials/copper.webp',
+ tin:'./assets/materials/tin.webp',
+ carbon:'./assets/materials/carbon.webp',
+ silica:'./assets/materials/silica.webp',
+ lithium:'./assets/materials/lithium.webp',
+ aluminum:'./assets/materials/aluminum.webp',
+ nickel:'./assets/materials/nickel.webp',
+ manganese:'./assets/materials/manganese.webp',
+ cobalt:'./assets/materials/cobalt.webp',
+ steel:'./assets/materials/steel.webp',
+ bronze:'./assets/materials/bronze.webp',
+ dural:'./assets/materials/dural.webp',
+ nickelSteel:'./assets/materials/nickelSteel.webp',
+};
+const materialIcon=(id,cls='')=>'<img class="material-icon'+(cls?' '+cls:'')+'" src="'+MATERIAL_ART[id]+'" alt="" width="256" height="256">';
 let storage=null;
 try{storage=localStorage;}catch{/* Storage blocked by the browser. */}
 const slot=E.loadSave(storage,SAVE);
@@ -21,7 +50,7 @@ let saved=false;
 const unreadable=slot.protect&&!!storage;
 const previousNow=state.now;
 E.advance(state,Date.now());
-let page='hub',prodTab='mine',researchFilter='all',warehouseFilter='all';
+let page='hub',prodTab='mine',drafts={},researchFilter='all',warehouseFilter='all';
 let picked=new Set(),missionTab='manual';
 let treeBranch='',researchId='',treeView=null;
 let lotId='',sheet='',mapView=null,dragged=false;
@@ -44,9 +73,9 @@ function costLine(spec){
  const c=spec.cost,items=[];
  if(c.credits)items.push(fmt(c.credits)+' cr');
  if(c.data)items.push(fmt(c.data)+' dati');
- for(const [id,n] of Object.entries(c.materials||{}))if(n)items.push(kg(n)+' '+MATERIALS[id].name);
+ for(const [id,n] of Object.entries(c.materials||{}))if(n)items.push([kg(n)+' '+MATERIALS[id].name,id]);
  if(spec.duration)items.push(duration(spec.duration));
- return '<div class="price">'+items.map(x=>'<span>'+esc(x)+'</span>').join('')+'</div>';
+ return '<div class="price">'+items.map(x=>Array.isArray(x)?'<span>'+materialIcon(x[1],'inline')+esc(x[0])+'</span>':'<span>'+esc(x)+'</span>').join('')+'</div>';
 }
 const lockedButton=reason=>'<button class="small" disabled title="'+esc(reason)+'">Bloccato</button>';
 function buttonFor(kind,id,spec,label){
@@ -74,7 +103,7 @@ function renderStorageAlert(){
   const left=Math.floor(a.hoursLeft),eta=left<1?'meno di un’ora':left===1?'circa un’ora':'circa '+left+' ore';
   html='<div><strong>'+(a.full?'Magazzino pieno: estrazione sospesa':'Magazzino quasi pieno')+'</strong><p>'+
   (a.full?'La miniera riparte quando si libera spazio.':'Al ritmo attuale l’estrazione si ferma tra '+eta+'.')+
-  ' Occupano più spazio: '+a.top.map(x=>esc(MATERIALS[x.id].name)+' '+fmt(x.amount/1000)+' kg').join(', ')+'. Vendi o usa le scorte.</p></div>'+
+  ' Occupano più spazio: '+a.top.map(x=>materialIcon(x.id,'inline')+esc(MATERIALS[x.id].name)+' '+fmt(x.amount/1000)+' kg').join(', ')+'. Vendi o usa le scorte.</p></div>'+
   iconButton('market-link','Vai al mercato','small primary',a.sell?'data-item="'+a.sell+'"':'');
  }
  if(html===lastAlert)return;
@@ -163,7 +192,7 @@ function buildingCosts(spec,paid=false){
  const c=spec.cost,rows=[['credits',c.credits],['data',c.data],...Object.entries(c.materials||{})].filter(([,n])=>n>0);
  return '<section class="building-costs"><div class="building-section-head"><h3>'+ (paid?'Costo già pagato':'Costo richiesto')+ '</h3></div><div class="cost-grid">'+rows.map(([key,n])=>{
   const own=ownedBuildCost(key),name=key==='credits'?'Crediti':key==='data'?'Dati scientifici':MATERIALS[key].name;
-  return '<div class="build-cost '+(paid?'paid':own<n?'missing':'sufficient')+'"><span>'+esc(name)+'</span><strong>'+esc(buildCostValue(key,n))+'</strong>'+(!paid?'<small data-build-owned="'+key+'" data-required="'+n+'">'+'Scorta: '+esc(buildCostValue(key,own))+'</small>':'')+'</div>';
+  return '<div class="build-cost '+(paid?'paid':own<n?'missing':'sufficient')+'"><span>'+(MATERIALS[key]?materialIcon(key,'inline'):'')+esc(name)+'</span><strong>'+esc(buildCostValue(key,n))+'</strong>'+(!paid?'<small data-build-owned="'+key+'" data-required="'+n+'">'+'Scorta: '+esc(buildCostValue(key,own))+'</small>':'')+'</div>';
  }).join('')+'</div></section>';
 }
 function buildingRequirements(spec){
@@ -429,27 +458,83 @@ function refreshResearch(){
  if(researchState(researchId).kind==='running')return;
  const html=researchPanel();if(html!==lastPanel){lastPanel=html;$('research-panel').innerHTML=html;}
 }
-function renderMine(){
- if(!state.buildings.mine)return '<div class="panel"><h2>Complesso minerario non costruito</h2><p class="muted tiny">Sblocca Infrastrutture metallurgiche e raggiungi HUB2.</p>'+iconButton('nav','Vai all’HUB','primary','data-page="hub"')+'</div>';
- const rates=E.miningRates(state),total=Object.values(rates).reduce((a,b)=>a+b,0),stopped=E.storageAlert(state)?.full;
- return '<div class="panel"><div class="mine-summary"><div><h3>'+(stopped?'Estrazione sospesa':'Estrazione attiva')+'</h3><p class="tiny '+(stopped?'warn':'muted')+'">'+(stopped?'Magazzino pieno: riparte quando si libera spazio.':'Produzione continua, anche offline.')+'</p></div><strong id="mine-total">'+fmt(stopped?0:total,2)+' kg/h</strong></div>'+
- '<div class="cards">'+Object.entries(DEPARTMENTS).map(([id,d])=>{const lvl=state.departments[id],keys=d.resources.filter(x=>E.unlockedMaterial(state,x)),spec=E.describeDepartment(state,id);
- const capacity=E.departmentCapacity(state,id);
- return '<article class="build-card"><div class="card-top"><h3>'+esc(d.name)+'</h3>'+badge(lvl?'LIV. '+lvl:'Bloccato',lvl?'good':'')+'</div><strong class="positive mono">'+fmt(capacity,2)+' kg/h di capacità</strong>'+
- (keys.length?'<form class="allocation" data-form="allocation" data-id="'+id+'">'+keys.map(k=>'<div class="allocation-row"><label for="alloc-'+k+'">'+esc(MATERIALS[k].name)+'</label><input id="alloc-'+k+'" name="'+k+'" type="number" inputmode="numeric" min="0" max="100" step="1" value="'+(state.allocation[id]?.[k]||0)+'" aria-label="% '+esc(MATERIALS[k].name)+'"><span class="rate" data-rate="'+k+'">'+fmt(rates[k]||0,2)+' kg/h</span></div>').join('')+'<div class="form-actions"><span class="tiny muted">Totale 100%</span><button class="small primary" type="submit">Applica</button></div></form>':'<p class="tiny muted">'+(lvl?'Nessuna risorsa sbloccata in questa generazione.':'Reparto non ancora attivabile.')+'</p>')+
- (lvl?(spec.locked?'<p class="tiny muted">'+esc(spec.locked)+'</p>':costLine(spec))+'<div class="card-foot">'+buttonFor('department',id,spec,'Potenzia reparto')+'</div>':'')+'</article>';}).join('')+'</div></div>';
+// Production: the structure in use, then one card per recipe or department. Values always come from the engine.
+// Numbers typed but not yet submitted survive a redraw, for example when a job ends meanwhile.
+const draft=(id,value)=>esc(drafts[id]??value);
+function stepper(id,name,value,{min,step,label}){
+ const button=(dir,sign,text)=>'<button type="button" data-action="step" data-id="'+id+'" data-dir="'+dir+'" aria-label="'+text+': '+esc(label)+'">'+sign+'</button>';
+ return '<div class="stepper">'+button(-1,'−','Diminuisci')+'<input id="'+id+'" name="'+name+'" type="number" inputmode="decimal" min="'+min+'" step="'+step+'" value="'+draft(id,value)+'" required>'+button(1,'+','Aumenta')+'</div>';
 }
-function recipeInputs(r){return r.kind==='refine'?MATERIALS[r.input].name+' → '+MATERIALS[r.output].name+' ('+Math.round(r.yieldRate*100)+'% resa)':Object.entries(r.ingredients).map(([k,v])=>fmt(v*100,1)+'% '+MATERIALS[k].name).join(' + ');}
+// Steps of 5 kg for a batch and 10 kg for a target; any other value can still be typed.
+function stepField(id,dir){
+ const input=$(id);if(!input)return;
+ const batch=input.name==='qty',step=batch?5:10,now=Number(input.value)||0,next=dir>0?Math.floor(now/step)*step+step:Math.ceil(now/step)*step-step;
+ input.value=String(Math.max(batch?1:0,next));
+ input.dispatchEvent(new Event('input',{bubbles:true}));
+}
+function produced(r,ids){if(r.ok)for(const id of ids)delete drafts[id];return result(r);}
+function productionHero(id,art,lines){
+ return '<section class="production-hero hero-'+id+'" aria-label="'+esc(BUILDINGS[id].name)+'"><div class="hero-art">'+art+'</div><div class="hero-info"><h2>'+esc(BUILDINGS[id].name)+' · Liv. '+state.buildings[id]+'</h2>'+lines+'</div></section>';
+}
+const notBuilt=(id,title,text)=>'<section class="production-hero hero-missing"><div class="hero-art">'+B.picture(id,1,true)+'</div><div class="hero-info"><h2>'+title+'</h2><p>'+text+'</p>'+iconButton('nav','Vai all’HUB','primary','data-page="hub"')+'</div></section>';
+function renderMine(){
+ if(!state.buildings.mine)return notBuilt('mine','Complesso minerario non costruito','Sblocca Infrastrutture metallurgiche e raggiungi HUB2.');
+ const rates=E.miningRates(state),total=Object.values(rates).reduce((a,b)=>a+b,0),stopped=E.storageAlert(state)?.full,levels=Object.keys(DEPARTMENTS).map(id=>state.departments[id]);
+ return productionHero('mine',B.picture('mine',B.stageOf('mine',state.buildings.mine,state.departments)),'<p>'+levels.filter(Boolean).length+'/'+levels.length+' reparti attivi</p><strong id="mine-total">'+fmt(stopped?0:total,2)+' kg/h</strong><p class="tiny '+(stopped?'warn':'')+'">'+(stopped?'Estrazione sospesa: magazzino pieno, riparte quando si libera spazio.':'Estrazione attiva, anche offline.')+'</p>')+
+ '<div class="production-list">'+Object.entries(DEPARTMENTS).map(([id,d])=>{const lvl=state.departments[id],keys=d.resources.filter(x=>E.unlockedMaterial(state,x)),spec=E.describeDepartment(state,id);
+ const capacity=E.departmentCapacity(state,id);
+ return '<article class="production-card'+(lvl?'':' is-off')+'"><header><h3>'+esc(d.name)+(lvl?' · Liv. '+lvl:'')+'</h3><span>'+(lvl?'Capacità <strong>'+fmt(capacity,2)+' kg/h</strong>':'Bloccato')+'</span></header>'+
+ (keys.length?'<form class="allocation" data-form="allocation" data-id="'+id+'">'+keys.map(k=>'<div class="allocation-row">'+materialIcon(k)+'<label for="alloc-'+k+'">'+esc(MATERIALS[k].name)+'<span class="rate" data-rate="'+k+'">'+fmt(rates[k]||0,2)+' kg/h</span></label><span class="percent"><input id="alloc-'+k+'" name="'+k+'" type="number" inputmode="numeric" min="0" max="100" step="1" value="'+draft('alloc-'+k,state.allocation[id]?.[k]||0)+'" aria-label="% '+esc(MATERIALS[k].name)+'"><i aria-hidden="true">%</i></span></div>').join('')+'<div class="card-row"><span class="allocation-total" data-allocation-total></span><button class="primary" type="submit">Applica</button></div></form>':'<p class="card-note">'+(lvl?'Nessuna risorsa sbloccata in questa generazione.':'Reparto non ancora attivabile.')+'</p>')+
+ (lvl?'<div class="card-row card-upgrade">'+(spec.locked?'<p class="card-note">Livello '+spec.level+': '+esc(spec.locked)+'</p>':costLine(spec))+buttonFor('department',id,spec,'Potenzia reparto')+'</div>':'')+'</article>';}).join('')+'</div>';
+}
+const recipeParts=r=>r.kind==='refine'?[[r.input,1]]:Object.entries(r.ingredients);
+const batchOf=id=>Math.round(Number(drafts['qty-'+id]??10)*1000);
+function material(id,role,recipe,share){
+ return '<figure class="recipe-material" data-'+role+'="'+id+'"><div>'+materialIcon(id)+'</div><figcaption><span>'+esc(MATERIALS[id].name)+(share?' <small>'+fmt(share*100,1)+'%</small>':'')+'</span><strong data-amount></strong>'+(role==='input'?'<small data-have></small>':'')+'</figcaption></figure>';
+}
 function renderRecipes(kind){
- if(!state.buildings.furnace)return '<div class="panel"><h2>Altoforno non costruito</h2><p class="muted tiny">Disponibile da HUB2 con Infrastrutture metallurgiche.</p>'+iconButton('nav','Vai all’HUB','primary','data-page="hub"')+'</div>';
- const avail=Object.entries(RECIPES).filter(([id,r])=>r.kind===kind);
- return '<section class="panel">'+sectionHead(kind==='refine'?'Raffinazione':'Leghe metalliche','<span class="meta">'+E.runningCount(state,'process')+' / '+state.buildings.furnace*2+' slot</span>')+'<p class="tiny muted">Imposta la quantità del lotto in kg. La lavorazione parte quando i materiali e gli slot sono disponibili.</p>'+avail.map(([id,r])=>{
- const spec=E.describeRecipe(state,id,10000),target=state.autoTargets[id]||0;
- return '<article class="recipe"><div class="recipe-head"><h3>'+esc(r.name)+'</h3>'+badge('Scorta '+kg(stock(r.output)))+'</div><p class="inputs">'+esc(recipeInputs(r))+'</p>'+
- (spec.locked?'<p class="tiny warn">'+esc(spec.locked)+'</p>':'<form class="form-actions" data-form="process" data-id="'+id+'"><label class="tiny muted" for="qty-'+id+'">'+(kind==='refine'?'Input kg':'Output kg')+'</label><input id="qty-'+id+'" name="qty" type="number" inputmode="decimal" min=".001" step=".001" value="10" required><span class="tiny muted" data-quote="'+id+'">'+fmt(spec.cost.credits)+' cr · '+duration(spec.duration)+'</span><button class="primary small" type="submit">Accoda</button></form><form class="target" data-form="target" data-id="'+id+'"><label for="target-'+id+'">Scorta obiettivo (kg)</label><input id="target-'+id+'" name="target" type="number" inputmode="decimal" min="0" step=".001" value="'+(target/1000)+'"><button class="small" type="submit">'+(target?'Aggiorna':'Attiva')+'</button>'+(target?'<button class="small" data-action="stop-auto" data-id="'+id+'" type="button">Disattiva</button>':'')+'</form>')+'</article>';}).join('')+'</section>';
+ if(!state.buildings.furnace)return notBuilt('furnace','Altoforno non costruito','Disponibile da HUB2 con Infrastrutture metallurgiche.');
+ const stage=B.stageOf('furnace',state.buildings.furnace),refine=kind==='refine';
+ return productionHero('furnace',stage===1?'<img class="furnace-art" src="./assets/production/furnace.webp" alt="" width="532" height="283">':B.picture('furnace',stage),'<p id="furnace-slots"></p><p class="tiny" id="furnace-queue"></p>')+
+ '<div class="production-list">'+Object.entries(RECIPES).filter(([,r])=>r.kind===kind).map(([id,r])=>{
+ const locked=E.describeRecipe(state,id,10000).locked,target=state.autoTargets[id]||0,parts=recipeParts(r);
+ return '<article class="production-card recipe-card'+(locked?' is-off':'')+'" data-recipe="'+id+'"><header><h3>'+esc(r.name)+'</h3><span>Scorta <strong data-output-stock></strong></span></header>'+
+ '<div class="recipe-flow parts-'+parts.length+'">'+parts.map(([m,share])=>material(m,'input',id,refine?0:share)).join('<span class="flow-sign" aria-hidden="true">+</span>')+'<span class="flow-sign arrow" aria-label="produce">→</span>'+material(r.output,'output',id)+'</div>'+
+ '<p class="recipe-yield"><span>Resa <strong>'+fmt((refine?r.yieldRate:1)*100,1)+'%</strong></span></p>'+
+ (locked?'<p class="card-note locked-note">'+esc(locked)+'</p>':
+ '<form class="recipe-row" data-form="process" data-id="'+id+'"><label for="qty-'+id+'">'+(refine?'Input (kg)':'Output (kg)')+'</label>'+stepper('qty-'+id,'qty',10,{min:'.001',step:'.001',label:r.name})+'<span class="recipe-quote" data-quote="'+id+'"></span><button class="primary" type="submit">Accoda</button></form>'+
+ '<form class="recipe-row" data-form="target" data-id="'+id+'"><label for="target-'+id+'">Scorta obiettivo (kg)</label>'+stepper('target-'+id,'target',target/1000,{min:'0',step:'.001',label:'scorta obiettivo, '+MATERIALS[r.output].name})+(target?'<button type="submit">Aggiorna</button><button data-action="stop-auto" data-id="'+id+'" type="button">Disattiva</button>':'<span class="recipe-quote"></span><button type="submit">Attiva</button>')+'</form>')+'</article>';}).join('')+'</div>';
+}
+// Live figures of one recipe for the batch on screen: amounts, stock, cost and time.
+function refreshRecipe(id){
+ const card=document.querySelector('[data-recipe="'+id+'"]');if(!card)return;
+ const spec=E.describeRecipe(state,id,batchOf(id)),valid=!!spec.cost,put=(el,text)=>{if(el&&el.textContent!==text)el.textContent=text;};
+ put(card.querySelector('[data-output-stock]'),kg(stock(RECIPES[id].output)));
+ for(const el of card.querySelectorAll('[data-input]')){
+  const m=el.dataset.input,need=valid?spec.cost.materials[m]:0;
+  put(el.querySelector('[data-amount]'),valid?kg(need):'—');put(el.querySelector('[data-have]'),'Hai '+kg(stock(m)));
+  el.classList.toggle('missing',stock(m)<need);
+ }
+ put(card.querySelector('[data-output] [data-amount]'),valid?kg(spec.output[RECIPES[id].output]):'—');
+ const quote=card.querySelector('[data-quote]');
+ put(quote,valid?fmt(spec.cost.credits)+'\u00a0cr · '+duration(spec.duration).replace(' ','\u00a0'):spec.locked);
+ quote?.classList.toggle('missing',!valid||state.credits<spec.cost.credits);
+}
+function refreshAllocation(form){
+ if(!form)return;
+ const total=[...form.querySelectorAll('input')].reduce((sum,x)=>sum+Number(x.value),0),el=form.querySelector('[data-allocation-total]');
+ el.textContent='Totale '+fmt(total,2)+'%'+(total===100?'':' · deve essere 100%');el.classList.toggle('missing',total!==100);
+}
+function refreshProduction(){
+ for(const el of document.querySelectorAll('[data-recipe]'))refreshRecipe(el.dataset.recipe);
+ for(const el of document.querySelectorAll('form[data-form="allocation"]'))refreshAllocation(el);
+ const slots=$('furnace-slots');if(!slots)return;
+ const queued=state.jobs.filter(j=>j.kind==='process'&&j.status==='queued').length;
+ slots.textContent=E.runningCount(state,'process')+'/'+state.buildings.furnace*2+' slot attivi';
+ $('furnace-queue').textContent=queued?queued+(queued===1?' lavorazione in coda':' lavorazioni in coda'):'';
 }
 function renderProduction(){
- return head('Produzione','Estrazione, materiali raffinati e leghe.')+'<div class="tabs">'+[['mine','Miniera'],['refine','Raffinazione'],['alloy','Leghe']].map(([id,label])=>iconButton('prod-tab',label,'small '+(prodTab===id?'active':''),'data-tab="'+id+'"')).join('')+'</div>'+(prodTab==='mine'?renderMine():renderRecipes(prodTab));
+ return '<header class="production-head"><h1>Produzione</h1></header><div class="production-tabs">'+[['mine','Miniera'],['refine','Raffinazione'],['alloy','Leghe']].map(([id,label])=>'<button type="button" data-action="prod-tab" data-tab="'+id+'" class="'+(prodTab===id?'active':'')+'" aria-pressed="'+(prodTab===id)+'">'+label+'</button>').join('')+'</div>'+(prodTab==='mine'?renderMine():renderRecipes(prodTab));
 }
 const pct=i=>Math.ceil(i.hp/COMPONENTS[i.model].pi*100);
 const rowClass=i=>{const p=i.hp/COMPONENTS[i.model].pi;return p>.75?'':'amber';};
@@ -485,7 +570,7 @@ function renderSpares(spares){
  return '<section class="panel" id="spares">'+sectionHead('Componenti in magazzino','<span class="meta">'+spares.length+'</span>')+
  (share?'<p class="tiny muted">Centro di riciclaggio '+state.buildings.recycling+': recupera il '+share+'% dei materiali, senza crediti. Seleziona i componenti con la casella; la stella li protegge.</p>':'')+
  spares.map(i=>{const name=esc(COMPONENTS[i.model].name),can=free.includes(i);return '<div class="inventory-row'+(picked.has(i.uid)?' picked':'')+'"><div class="spare-name">'+(share?'<button class="pick" type="button" data-action="pick" data-id="'+i.uid+'" role="checkbox" aria-checked="'+picked.has(i.uid)+'" aria-label="Seleziona '+name+'"'+(can?'':' disabled')+'><span aria-hidden="true">'+(picked.has(i.uid)?'✓':'')+'</span></button>':'')+'<button class="small star" type="button" data-action="favourite" data-id="'+i.uid+'" aria-pressed="'+!!i.fav+'" aria-label="Proteggi '+name+'">'+(i.fav?'★':'☆')+'</button><div>'+name+' <span class="tiny muted">'+pct(i)+'%'+(E.installable(state,i)?'':' · da ricercare')+'</span></div></div><div class="form-actions">'+repairControl(i)+(busy(i)||i.fav?'':iconButton('sell-item','Vendi · '+fmt(E.itemPrice(i))+' cr','small','data-id="'+i.uid+'"'))+'</div></div>';}).join('')+
- (share?'<div class="recycle-bar"><p class="tiny" role="status">'+(quote?(quote.locked?esc(quote.locked):'<strong>Recuperi:</strong> '+(Object.entries(quote.materials).map(([id,n])=>kg(n)+' '+esc(MATERIALS[id].name.toLowerCase())).join(' · ')||'nessun materiale')):'Nessun componente selezionato.')+'</p><div class="form-actions">'+iconButton('pick-all',picked.size&&picked.size===free.length?'Deseleziona tutti':'Seleziona tutti','small',free.length?'':'disabled')+iconButton('recycle','Ricicla'+(picked.size?' '+picked.size:''),'small primary',quote&&!quote.locked?'':'disabled')+'</div></div>':'')+'</section>';
+ (share?'<div class="recycle-bar"><p class="tiny" role="status">'+(quote?(quote.locked?esc(quote.locked):'<strong>Recuperi:</strong> '+(Object.entries(quote.materials).map(([id,n])=>materialIcon(id,'inline')+kg(n)+' '+esc(MATERIALS[id].name.toLowerCase())).join(' · ')||'nessun materiale')):'Nessun componente selezionato.')+'</p><div class="form-actions">'+iconButton('pick-all',picked.size&&picked.size===free.length?'Deseleziona tutti':'Seleziona tutti','small',free.length?'':'disabled')+iconButton('recycle','Ricicla'+(picked.size?' '+picked.size:''),'small primary',quote&&!quote.locked?'':'disabled')+'</div></div>':'')+'</section>';
 }
 function renderHangar(){
  const armour=currentArmour(),spares=E.spareItems(state),away=armour?A.awayReason(state,armour):'',busy=!!away;
@@ -520,7 +605,7 @@ function rewardLine(id,def,d,stats){
 }
 const missionTabs=()=>'<div class="tabs two">'+[['manual','Manuali'],['auto','Spedizioni']].map(([id,label])=>iconButton('mission-tab',label+(id==='auto'&&state.expeditions.length?' ('+state.expeditions.length+')':''),'small '+(missionTab===id?'active':''),'data-tab="'+id+'"')).join('')+'</div>';
 const NEEDS={gather:['Capacità di raccolta',n=>fmt(n,1)+' kg'],recovery:['Efficienza di recupero',n=>fmt(n*100)+'%'],damage:['Danno',n=>fmt(n,1)],hp:['Integrità',n=>fmt(n)]};
-const cargoText=cargo=>Object.entries(cargo).filter(([,n])=>n>0).map(([id,n])=>kg(n)+' '+esc(MATERIALS[id].name.toLowerCase())).join(' · ');
+const cargoText=cargo=>Object.entries(cargo).filter(([,n])=>n>0).map(([id,n])=>materialIcon(id,'inline')+kg(n)+' '+esc(MATERIALS[id].name.toLowerCase())).join(' · ');
 function expeditionTier(id,d,armour){
  const locked=M.expeditionGate(state,id,d,armour.uid),f=M.expeditionFit(state,id,d,armour.uid);
  if(!f)return '<div class="mission-tier"><p class="tiny warn">'+esc(locked)+'</p></div>';
@@ -582,6 +667,7 @@ function interactLabel(m){
  if(o.kind==='bonus')return {extraction:'Analizza la sonda',science:'Raccogli il campione',recovery:'Apri il contenitore'}[m.id];
  return m.id==='extraction'?'Raccogli '+MATERIALS[o.material].name:m.id==='science'?'Analizza l’anomalia':'Apri il contenitore';
 }
+const interactIcon=m=>{const o=M.objectHere(m);return m.id==='extraction'&&o?.kind!=='bonus'&&MATERIAL_ART[o?.material]?materialIcon(o.material,'inline'):'';};
 function renderBattle(){
  const c=M.context(state),{m}=c,def=MISSIONS[m.id],p=M.progress(m),seen=m.enemies.map((e,i)=>[e,i]).filter(([e])=>M.visible(m,e)),alive=m.enemies.filter(M.enemyAlive).length,label=interactLabel(m);
  const shown=m.id==='extraction'?fmt(p.done/1000,1)+' / '+p.total/1000+' kg':p.done+' / '+p.total;
@@ -590,7 +676,7 @@ function renderBattle(){
  '<section class="panel battle"><div class="battle-stats"><div><span>Azioni</span><strong>'+m.ap+' / '+COMBAT.ap+'</strong></div><div><span>Energia</span><strong>'+fmt(c.energy,1)+'</strong></div><div><span>Calore</span><strong class="'+(c.heat>=.7?'warn':'')+'">'+fmt(c.heat*100)+'%</strong></div><div><span>Obiettivo</span><strong>'+shown+'</strong></div></div>'+
  renderBoard(m)+
  '<p class="tiny muted legend">P armatura · ⌂ uscita'+(m.objects.length?' · ◆ obiettivo · ★ facoltativo':'')+(alive?' · nemici: '+seen.length+' visibili su '+alive:'')+'</p>'+
- '<div class="battle-actions">'+(label?iconButton('interact',label,'primary',m.ap<1||c.energy<COMBAT.interactEnergy?'disabled':''):'')+(m.pos===m.exit&&(m.turn>1||m.ap<COMBAT.ap)?iconButton('leave-mission',m.id!=='combat'&&p.share>=1?'Concludi la missione':'Ritirati',m.id!=='combat'&&p.share>=1?'primary':''):'')+
+ '<div class="battle-actions">'+(label?iconButton('interact',label,'primary',m.ap<1||c.energy<COMBAT.interactEnergy?'disabled':'').replace('>'+esc(label),'>'+interactIcon(m)+esc(label)):'')+(m.pos===m.exit&&(m.turn>1||m.ap<COMBAT.ap)?iconButton('leave-mission',m.id!=='combat'&&p.share>=1?'Concludi la missione':'Ritirati',m.id!=='combat'&&p.share>=1?'primary':''):'')+
  iconButton('defend',m.defending?'In difesa':'Difesa · 1 PA','',m.defending||m.ap<1?'disabled':'')+iconButton('end-turn','Fine turno',m.ap<1?'primary':'')+'</div>'+
  seen.map(([e,i])=>{const max=M.enemyMax(e.family,m.difficulty),locked=M.attackBlock(state,i);return '<div class="enemy-row"><div class="slot-head"><h3>'+ENEMIES[e.family].mark+' · '+esc(ENEMIES[e.family].name)+'</h3><span class="tiny muted">a '+M.distance(m.pos,e.cell)+(M.distance(m.pos,e.cell)===1?' casella':' caselle')+'</span></div><div class="zones">'+Object.entries(ENEMY_ZONES).map(([z,[name]])=>'<div><span class="tiny">'+name+' '+e.hp[z]+'</span>'+meter(e.hp[z]/max[z]*100,'amber')+'</div>').join('')+'</div>'+
  (locked?'<p class="tiny muted">'+esc(locked)+'</p>':'<div class="battle-actions">'+iconButton('attack','Attacca · '+fmt(M.hitChance(m,e,'')*100)+'%','primary','data-id="'+i+'"')+Object.entries(ENEMY_ZONES).filter(([z])=>e.hp[z]>0).map(([z,[name]])=>iconButton('attack',name+' · '+fmt(M.hitChance(m,e,z)*100)+'%','small','data-id="'+i+'" data-zone="'+z+'"')).join('')+'</div>')+'</div>';}).join('')+'</section>'+
@@ -604,7 +690,7 @@ function renderReport(){
  const loot=Object.entries(m.cargo).filter(([,n])=>n>0);
  return head(title,def.name+' '+ROMAN[m.difficulty]+' · '+m.turn+(m.turn===1?' turno':' turni'))+'<section class="panel">'+(r.reason?'<p class="warn" style="margin-bottom:10px">'+esc(r.reason)+'.</p>':'')+
  '<div class="reward-row"><span>Crediti</span><strong>+'+fmt(r.credits)+'</strong></div><div class="reward-row"><span>Dati scientifici</span><strong>+'+fmt(r.data)+'</strong></div>'+
- loot.map(([id,n])=>'<div class="reward-row"><span>'+esc(MATERIALS[id].name)+'</span><strong>+'+kg(n)+'</strong></div>').join('')+
+ loot.map(([id,n])=>'<div class="reward-row"><span>'+materialIcon(id)+esc(MATERIALS[id].name)+'</span><strong>+'+kg(n)+'</strong></div>').join('')+
  (r.component?'<div class="reward-row"><span>Componente recuperato</span><strong>'+esc(COMPONENTS[r.component].name)+'</strong></div>':'')+
  '<div class="reward-row"><span>Obiettivo facoltativo</span>'+badge(r.side?'Completato · +20%':'Non completato',r.side?'good':'')+'</div>'+
  (m.status==='lost'?'<p class="tiny muted" style="margin-top:10px">L’armatura è rientrata con il recupero d’emergenza. Il bottino è perso, i componenti si possono riparare.</p>':'')+
@@ -617,17 +703,18 @@ function renderWarehouse(){
  return head('Magazzino','Scorte, capacità e mercato.')+
  '<section class="panel">'+sectionHead('Deposito','<span class="meta" id="warehouse-capacity">'+kg(used)+' / '+kg(limit)+'</span>')+'<div id="storage-meter">'+meter((used+reserved)/limit*100)+'</div><p class="tiny muted" id="storage-detail" style="margin:10px 0">'+kg(reserved)+' riservati alle lavorazioni · '+kg(E.freeStorage(state))+' liberi</p>'+
  '<div class="filters"><select id="warehouse-filter" aria-label="Categoria materiale">'+['all','Grezzo','Raffinato','Lega'].map(x=>'<option value="'+x+'" '+(x===warehouseFilter?'selected':'')+'>'+(x==='all'?'Tutti i materiali':x)+'</option>').join('')+'</select></div>'+
- '<div id="inventory-list">'+items.map(([id,m])=>'<div class="inventory-row"><div>'+esc(m.name)+' <span class="tiny muted">'+esc(m.type)+'</span></div><strong data-stock="'+id+'">'+kg(stock(id))+'</strong></div>').join('')+(items.length?'':'<p class="empty">Nessuna risorsa in questa categoria.</p>')+'</div>'+
+ '<div id="inventory-list">'+items.map(([id,m])=>'<div class="inventory-row material-row">'+materialIcon(id)+'<div>'+esc(m.name)+' <span class="tiny muted">'+esc(m.type)+'</span></div><strong data-stock="'+id+'">'+kg(stock(id))+'</strong></div>').join('')+(items.length?'':'<p class="empty">Nessuna risorsa in questa categoria.</p>')+'</div>'+
  (E.storedParts(state)?'<p class="tiny muted" style="margin-top:10px">Componenti non installati: '+kg(E.storedParts(state))+'</p>':'')+
  (Object.keys(state.deliveries).length?'<p class="tiny warn">Materiali in consegna in attesa di spazio: '+kg(Object.values(state.deliveries).reduce((a,b)=>a+b,0))+'</p>':'')+'</section>'+
- '<section class="panel" id="market">'+sectionHead('Mercato')+'<form class="market-form" data-form="trade"><label class="tiny muted" for="market-material">Materiale</label><select name="item" id="market-material">'+tradeItems.map(([id,m])=>'<option value="'+id+'">'+esc(m.name)+'</option>').join('')+'</select><div class="form-actions"><label for="market-quantity" class="tiny muted">Quantità (kg)</label><input id="market-quantity" name="qty" type="number" value="1" min=".001" step=".001" required></div><p class="tiny muted" id="market-quote"></p><div class="form-actions"><button type="submit" class="primary" value="buy">Acquista</button><button type="submit" value="sell">Vendi</button></div></form></section>';
+ '<section class="panel" id="market">'+sectionHead('Mercato')+'<form class="market-form" data-form="trade"><label class="tiny muted" for="market-material">Materiale</label><div class="market-pick"><span id="market-icon"></span><select name="item" id="market-material">'+tradeItems.map(([id,m])=>'<option value="'+id+'">'+esc(m.name)+'</option>').join('')+'</select></div><div class="form-actions"><label for="market-quantity" class="tiny muted">Quantità (kg)</label><input id="market-quantity" name="qty" type="number" value="1" min=".001" step=".001" required></div><p class="tiny muted" id="market-quote"></p><div class="form-actions"><button type="submit" class="primary" value="buy">Acquista</button><button type="submit" value="sell">Vendi</button></div></form></section>';
 }
+const jobIcon=j=>j.kind==='process'?materialIcon(RECIPES[j.id].input||RECIPES[j.id].output,'inline'):'';
 function renderOperations(){
  const running=state.jobs.filter(j=>j.status==='running'),queued=state.jobs.filter(j=>j.status==='queued');
  $('operations').innerHTML=(mobileLayout.matches?'<div class="drawer-grip" aria-hidden="true"></div><div class="operations-head"><h2 id="operations-title">Operazioni</h2><button class="operations-close small" type="button" data-action="close-operations">Chiudi</button></div>':'')+'<section class="panel">'+sectionHead('Lavori','<span class="meta">'+running.length+' attive</span>')+
  (!state.jobs.length?'<p class="empty">Nessun lavoro in corso.</p>':'')+
- (running.length?'<div class="queue-section"><h3>In corso</h3>'+running.map(j=>'<article class="job" data-job-uid="'+j.uid+'"><div class="job-name">'+esc(E.jobName(j,state))+'</div><div data-job-progress>'+meter((state.now-j.startedAt)/(j.endsAt-j.startedAt)*100)+'</div><div class="job-meta"><span>'+esc(j.kind==='research'?'Ricerca':j.kind==='part'?'Componente':j.kind==='repair'?'Riparazione':j.kind==='process'?'Produzione':'Cantiere')+'</span><strong data-job-time>'+duration(j.endsAt-state.now)+'</strong></div></article>').join('')+'</div>':'')+
- (queued.length?'<div class="queue-section"><h3>In coda ('+queued.length+')</h3>'+queued.map(j=>'<article class="job" data-job-uid="'+j.uid+'"><div class="job-name">'+esc(E.jobName(j,state))+'</div><div class="wait" data-job-wait>'+esc(E.jobBlock(state,j))+'</div><div class="job-footer"><span class="tiny muted">'+duration(j.spec.duration)+'</span>'+iconButton('cancel','Rimuovi','small','data-uid="'+j.uid+'"')+'</div></article>').join('')+'</div>':'')+'</section>'+
+ (running.length?'<div class="queue-section"><h3>In corso</h3>'+running.map(j=>'<article class="job" data-job-uid="'+j.uid+'"><div class="job-name">'+jobIcon(j)+esc(E.jobName(j,state))+'</div><div data-job-progress>'+meter((state.now-j.startedAt)/(j.endsAt-j.startedAt)*100)+'</div><div class="job-meta"><span>'+esc(j.kind==='research'?'Ricerca':j.kind==='part'?'Componente':j.kind==='repair'?'Riparazione':j.kind==='process'?'Produzione':'Cantiere')+'</span><strong data-job-time>'+duration(j.endsAt-state.now)+'</strong></div></article>').join('')+'</div>':'')+
+ (queued.length?'<div class="queue-section"><h3>In coda ('+queued.length+')</h3>'+queued.map(j=>'<article class="job" data-job-uid="'+j.uid+'"><div class="job-name">'+jobIcon(j)+esc(E.jobName(j,state))+'</div><div class="wait" data-job-wait>'+esc(E.jobBlock(state,j))+'</div><div class="job-footer"><span class="tiny muted">'+duration(j.spec.duration)+'</span>'+iconButton('cancel','Rimuovi','small','data-uid="'+j.uid+'"')+'</div></article>').join('')+'</div>':'')+'</section>'+
  '<section class="panel">'+sectionHead('Registro attività')+state.log.slice(0,6).map(x=>'<div class="log-entry"><span class="log-time">+'+duration(x.at-state.startedAt)+'</span>'+esc(x.message)+'</div>').join('')+'</section>';
 }
 function renderActivity(){
@@ -716,7 +803,7 @@ function importSave(){
  if(!pendingImport)return;
  try{E.advance(pendingImport,Date.now());}
  catch{pendingImport=null;$('import-dialog').close();toast('Impossibile ripristinare il salvataggio.',true);return;}
- state=pendingImport;pendingImport=null;$('import-dialog').close();page='hub';lotId='';sheet='';mapView=null;treeBranch='';researchId='';treeView=null;picked.clear();location.hash='hub';lastSignature='';
+ state=pendingImport;pendingImport=null;$('import-dialog').close();page='hub';lotId='';sheet='';mapView=null;treeBranch='';researchId='';treeView=null;picked.clear();drafts={};location.hash='hub';lastSignature='';
  save();render(true);toast('Salvataggio ripristinato.');
 }
 window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();deferredInstall=event;if($('settings-dialog').open)showSettings();});
@@ -754,11 +841,13 @@ function signature(){
 function marketQuote(){
  const item=$('market-material'),qty=$('market-quantity'),el=$('market-quote');if(!item||!qty||!el)return;
  const q=Math.round(Number(qty.value)*1000),buy=E.marketQuote(state,item.value,q,true),sell=E.marketQuote(state,item.value,q,false);
+ const icon=$('market-icon');if(icon&&icon.dataset.id!==item.value){icon.dataset.id=item.value;icon.innerHTML=materialIcon(item.value);}
  el.textContent='Acquisto: '+(buy.locked?'non disponibile':fmt(buy.total)+' cr')+'  ·  Vendita: '+(sell.locked?'non disponibile':fmt(sell.total)+' cr')+'  ·  Scorta: '+kg(stock(item.value));
 }
 function render(force=false){
  document.body?.classList?.toggle('on-hub',page==='hub');
  document.body?.classList?.toggle('on-research',page==='research');
+ document.body?.classList?.toggle('on-production',page==='production');
  document.body?.classList?.toggle('in-mission',page==='missions'&&state.mission?.status==='active');
  renderResources();renderStorageAlert();renderActivity();refreshOperations();
  const sig=signature(),editing=document.activeElement?.matches('#view input, #view select');
@@ -779,6 +868,7 @@ function render(force=false){
  }
  if(page==='hub'){refreshHubTimers();refreshBuildingSheet();}
  if(page==='research')refreshResearch();
+ if(page==='production')refreshProduction();
  if(page==='missions')refreshExpeditions();
  if(page==='warehouse'){
   const c=$('warehouse-capacity'),d=$('storage-detail');
@@ -808,6 +898,7 @@ document.addEventListener('click',event=>{
  if(a.action==='market-link')return openMarket(a.item);
  if(a.action==='prod-tab'){prodTab=a.tab;render(true);return;}
  if(a.action==='production-link'){prodTab=a.tab;navigate('production');return;}
+ if(a.action==='step')return stepField(a.id,Number(a.dir));
  if(a.action==='enqueue')return result(E.enqueue(state,a.kind,a.id));
  if(a.action==='prototype')return result(E.queuePrototype(state));
  if(a.action==='assemble'){const r=E.assembleArmour(state);if(r.ok)armourId=state.armours.at(-1).uid;return result(r);}
@@ -835,7 +926,7 @@ document.addEventListener('click',event=>{
  if(a.action==='abandon'){$('abandon-dialog').close();return play(M.abandon(state));}
  if(a.action==='close-mission'||a.action==='close-repair'){const r=M.closeMission(state);if(a.action==='close-repair')return result(E.repairAll(state,Number(a.id)));if(r.ok){save();render(true);}return;}
  if(a.action==='cancel')return result(E.cancelJob(state,Number(a.uid)));
- if(a.action==='stop-auto')return result(E.setAutoTarget(state,a.id,0));
+ if(a.action==='stop-auto'){delete drafts['target-'+a.id];return result(E.setAutoTarget(state,a.id,0));}
  if(a.action==='open-operations')return openOperations();
  if(a.action==='close-operations')return closeOperations();
  if(a.action==='open-settings')return showSettings();
@@ -847,14 +938,14 @@ document.addEventListener('click',event=>{
  if(a.action==='confirm-import')return importSave();
  if(a.action==='ask-reset'){if($('settings-dialog').open)$('settings-dialog').close();return $('reset-dialog').showModal();}
  if(a.action==='close-reset')return $('reset-dialog').close();
- if(a.action==='reset'){$('reset-dialog').close();state=E.createGame();page='hub';lotId='';sheet='';mapView=null;treeBranch='';researchId='';treeView=null;picked.clear();location.hash='hub';lastSignature='';save();render(true);toast('Nuova partita avviata.');}
+ if(a.action==='reset'){$('reset-dialog').close();state=E.createGame();page='hub';lotId='';sheet='';mapView=null;treeBranch='';researchId='';treeView=null;picked.clear();drafts={};location.hash='hub';lastSignature='';save();render(true);toast('Nuova partita avviata.');}
 });
 document.addEventListener('submit',event=>{
  const f=event.target.closest('form[data-form]');if(!f)return;event.preventDefault();E.advance(state,Date.now());
  const values=Object.fromEntries(new FormData(f)),a=f.dataset,qty=Math.round(Number(values.qty)*1000);
- if(a.form==='allocation')return result(E.setAllocation(state,a.id,Object.fromEntries(Object.entries(values).map(([k,v])=>[k,Number(v)]))));
- if(a.form==='process')return result(E.enqueue(state,'process',a.id,qty));
- if(a.form==='target')return result(E.setAutoTarget(state,a.id,Math.round(Number(values.target)*1000)));
+ if(a.form==='allocation')return produced(E.setAllocation(state,a.id,Object.fromEntries(Object.entries(values).map(([k,v])=>[k,Number(v)]))),Object.keys(values).map(k=>'alloc-'+k));
+ if(a.form==='process')return produced(E.enqueue(state,'process',a.id,qty),['qty-'+a.id]);
+ if(a.form==='target')return produced(E.setAutoTarget(state,a.id,Math.round(Number(values.target)*1000)),['target-'+a.id]);
  if(a.form==='rename')return result(E.renameArmour(state,Number(a.id),values.name));
  if(a.form==='trade')return result(E.trade(state,values.item,qty,event.submitter?.value!=='sell'));
 });
@@ -872,9 +963,9 @@ document.addEventListener('input',event=>{
  if(el.id==='market-quantity')marketQuote();
  const f=el.closest('form[data-form="process"]');
  if(f&&el.name==='qty'){
-  const q=E.describeRecipe(state,f.dataset.id,Math.round(Number(el.value)*1000)),span=f.querySelector('[data-quote]');
-  if(span)span.textContent=q.locked?q.locked:fmt(q.cost.credits)+' cr · '+duration(q.duration);
+  drafts[el.id]=el.value;refreshRecipe(f.dataset.id);
  }
+ else if(el.closest('form[data-form="target"],form[data-form="allocation"]')){drafts[el.id]=el.value;refreshAllocation(el.closest('form[data-form="allocation"]'));}
 });
 // Two fingers zoom the map or the research tree, one finger scrolls them natively; a mouse can drag them.
 let pinch=0,pinchAt=null,drag=null;
