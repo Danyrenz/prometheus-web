@@ -1,6 +1,6 @@
 /* PROMETHEUS offline shell. Player state remains in localStorage. */
 const CACHE_PREFIX='prometheus-shell-';
-const CACHE_VERSION=CACHE_PREFIX+'0.8.1';
+const CACHE_VERSION=CACHE_PREFIX+'0.8.2';
 const ASSETS=[
  './index.html','./style.css','./src/app.js','./src/data.js','./src/armour.js','./src/missions.js','./src/engine.js','./src/base.js',
  './manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png',
@@ -39,6 +39,9 @@ self.addEventListener('activate',event=>{
   const names=await caches.keys();
   await Promise.all(names.filter(n=>n.startsWith(CACHE_PREFIX)&&n!==CACHE_VERSION).map(n=>caches.delete(n)));
   await self.clients.claim();
+  // A page opened by the previous version would mix its code with the new pictures: open it again.
+  // Not awaited: the new navigation waits for this activation. Without the hash it is a real reload.
+  if(names.some(n=>n.startsWith(CACHE_PREFIX)&&n!==CACHE_VERSION))for(const page of await self.clients.matchAll({type:'window'}))page.navigate(page.url.split('#')[0]).catch(()=>{});
  })());
 });
 self.addEventListener('fetch',event=>{

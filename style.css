@@ -295,7 +295,6 @@ button.primary:hover:not(:disabled){background:linear-gradient(180deg,#efb57c,#b
 @media(max-width:480px){.goal-bar .goal{display:grid;grid-template-columns:minmax(0,1fr) auto}.goal-bar .goal:has(.form-actions){grid-template-columns:1fr}.goal-bar .goal>button{padding:10px 11px;max-width:122px}.lot-sheet{grid-template-columns:92px minmax(0,1fr)}.resource .value,.resource.energy .value{font-size:13px}}
 @media(max-width:350px){.resource,.resource.energy{padding:4px 5px}.resource .value,.resource.energy .value{font-size:12px}}
 .on-hub #toast{top:calc(118px + var(--safe-top));bottom:auto;left:50%;right:auto;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 150px);z-index:50}
-@media(max-width:480px){.top-status .header-button span{display:inline-block!important}}
 
 /* Architectural preview in the command-centre sheet, never a fake unlock action. */
 .hub-evolution{margin-top:16px;padding-top:13px;border-top:1px solid var(--copper-dark)}
@@ -347,7 +346,6 @@ button.primary:hover:not(:disabled){background:linear-gradient(180deg,#efb57c,#b
  .hub-sheet{margin:4px 6px 6px;max-height:52%}
 }
 
-
 /* 0.7.3 — Industrial districts: paved areas, access roads and larger buildings. */
 .lot-label text{font-size:21px}
 .lot-label .lot-level{font-size:21px}
@@ -356,6 +354,7 @@ button.primary:hover:not(:disabled){background:linear-gradient(180deg,#efb57c,#b
 /* 0.7.6 — Edge-to-edge terrain canvas; the original camera remains contained. */
 .base-scroll{background:#61574b}
 #base-map,.with-sheet #base-map{margin:0;align-self:flex-start}
+
 /* 0.7.7 — Building control room: compact, legible, original industrial UI. */
 .facility-sheet{max-height:min(76%,620px);padding:0;display:flex;flex-direction:column;overflow:hidden;background:linear-gradient(150deg,#2c2d2b,#171e22 55%);border-color:#ad8053;box-shadow:0 6px 24px #0009}
 .facility-sheet .sheet-head{flex:0 0 auto;position:relative;margin:0;padding:9px 13px 10px;background:linear-gradient(100deg,#34302a,#242b2c);border-bottom-color:#71593f}
@@ -433,3 +432,4 @@ button.primary:hover:not(:disabled){background:linear-gradient(180deg,#efb57c,#b
  .base.with-sheet>.hub-sheet{left:6px;right:6px;bottom:6px}
  .base.with-sheet>.facility-sheet{max-height:74%}
 }
+@media(max-width:480px){.top-status .header-button span{display:inline-block!important}}

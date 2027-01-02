@@ -129,7 +129,6 @@ export const storageUsed=s=>sum(Object.values(s.stock))+storedParts(s);
 export const reservedOutput=s=>sum(s.jobs.filter(active).map(j=>j.spec.outputWeight||0));
 export const freeStorage=s=>Math.max(0,storageLimit(s)-storageUsed(s)-reservedOutput(s));
 
-// Informational only: mining stops by itself when the storage is full (GDD v0.123.0).
 export function storageAlert(s){
  const rate=sum(Object.values(miningRates(s))),limit=storageLimit(s),free=freeStorage(s);
  if(!rate||free>limit*.1)return null;
@@ -316,7 +315,6 @@ export function describePart(s,id){
  const locked=p.unlock?(researchDone(s,p.unlock)?'':'Richiede '+RESEARCH[p.unlock].name+'.'):ownsModel(s,id)?'Componente già prodotto.':'';
  return {locked,cost:costs(p.credits,p.materials),duration:Math.round(p.seconds*1000*timeFactor(s.buildings.assembly,1)),outputWeight:p.weight};
 }
-// GDD decision 28/40. Rudimentary pieces can be repaired on the assembly line until the workshop exists.
 export function describeRepair(s,id){
  const item=A.itemOf(s,Number(id));if(!item)return {locked:'Componente sconosciuto.'};
  const p=COMPONENTS[item.model],missing=1-item.hp/p.pi,level=s.buildings.maintenance;
@@ -557,7 +555,6 @@ export function renameArmour(s,uid,name){
  if(!armour||!clean)return fail('Nome non valido.');
  armour.name=clean;return ok('Nome aggiornato.');
 }
-// GDD v0.127.0: 60% of the theoretical value, scaled by integrity.
 export function itemPrice(item){
  const p=COMPONENTS[item.model],materials=sum(Object.entries(p.materials).map(([id,n])=>theoreticalPrice(id)*n/1000));
  return roundDown(.6*(materials+p.repairCredits)*item.hp/p.pi);
@@ -571,7 +568,6 @@ export function sellItem(s,uid){
  s.items=s.items.filter(i=>i!==item);s.credits+=price;settle(s);
  return ok('Vendita completata: '+price+' crediti.');
 }
-// GDD v0.19.0-0.20.0: 30% of the materials at level 1, +5 points per level. Credits are never returned.
 export const recycleShare=s=>s.buildings.recycling?25+5*s.buildings.recycling:0;
 export function recycleQuote(s,uids){
  const share=recycleShare(s),ids=[...new Set(uids)],items=ids.map(uid=>A.itemOf(s,uid)),materials={};

@@ -11,13 +11,13 @@ const LOT=.96;
 export const LOTS={
  mine:{x:250,y:245,district:'industry',label:'Miniera'},
  furnace:{x:445,y:170,district:'industry',label:'Altoforno'},
- power:{x:180,y:420,district:'industry',label:'Centrale'},
- assembly:{x:225,y:590,district:'industry',label:'Assemblaggio'},
- recycling:{x:190,y:735,district:'industry',label:'Riciclo'},
+ power:{x:150,y:400,district:'industry',label:'Centrale'},
+ assembly:{x:265,y:565,district:'industry',label:'Assemblaggio'},
+ recycling:{x:150,y:725,district:'industry',label:'Riciclo'},
  structural:{x:625,y:210,district:'research',label:'Strutturale'},
- energyLab:{x:790,y:330,district:'research',label:'Lab. energia'},
- dataCenter:{x:750,y:490,district:'research',label:'Centro dati'},
- robotics:{x:800,y:660,district:'research',label:'Lab. robotico'},
+ energyLab:{x:810,y:315,district:'research',label:'Lab. energia'},
+ dataCenter:{x:755,y:525,district:'research',label:'Centro dati'},
+ robotics:{x:813,y:705,district:'research',label:'Lab. robotico'},
  command:{x:475,y:480,size:2,district:'command',label:'Comando'},
  warehouse:{x:600,y:705,district:'logistics',label:'Magazzino'},
  logistics:{x:375,y:765,district:'logistics',label:'Logistica'},
@@ -299,27 +299,25 @@ export function lotPosition(id){
  return {x:lot.x,y:lot.y-half,centerY:lot.y,w,size,rx:w*WIDE*LOT,ry:half,labelY:lot.y+half+21};
 }
 // Roads sit in the same flat projected plane as the lots. Paths are decorative, not gameplay nodes.
+// Corners are [u,v]: u runs down-right and v up-right, parallel to the sides of the plots.
+// Every road starts on another road and ends on the side of a plot.
+const way=(...corners)=>'M '+corners.map(([u,v])=>n(u+v)+' '+n((u-v)*FLAT)).join(' L ');
 export const ROADS=[
- {id:'command-loop',path:'M 475 380 L 685 480 L 475 580 L 265 480 Z',major:true},
- {id:'industry-north',path:'M 475 380 L 280 286 L 120 363'},
- {id:'industry-south',path:'M 265 480 L 140 540 L 96 519'},
- {id:'research-north',path:'M 475 380 L 590 325 L 735 255 L 850 310'},
- {id:'research-east',path:'M 685 480 L 825 413 L 884 441'},
- {id:'logistics-avenue',path:'M 475 580 L 350 640 L 480 702 L 590 755 L 713 814',major:true},
- {id:'logistics-front',path:'M 590 755 L 480 808 L 362 865 L 438 901'},
- {id:'industry-front',path:'M 350 640 L 230 698 L 149 659'},
- {id:'research-south',path:'M 685 480 L 834 552 L 867 568'},
- {id:'mine-access',path:'M 280 286 L 250 272',access:true},
- {id:'furnace-access',path:'M 280 286 L 445 207',access:true},
- {id:'assembly-access',path:'M 140 540 L 225 581',access:true},
- {id:'recycle-access',path:'M 230 698 L 190 717',access:true},
- {id:'structure-access',path:'M 590 325 L 672 286 L 625 263',access:true},
- {id:'energy-access',path:'M 825 413 L 773 388 L 790 380',access:true},
- {id:'data-access',path:'M 710 468 L 750 487',access:true},
- {id:'logistics-access',path:'M 480 702 L 375 752',access:true},
- {id:'warehouse-access',path:'M 590 755 L 624 739 L 600 727',access:true},
- {id:'hangar-access',path:'M 438 901 L 460 912',access:true},
- {id:'maintenance-access',path:'M 713 814 L 655 842',access:true},
+ {id:'command-loop',path:way([633,-158],[842,-158],[842,-367],[633,-367],[633,-158])+' Z',major:true},
+ {id:'logistics-avenue',path:way([842,-367],[890,-367],[890,-521],[1110,-521]),major:true},
+ {id:'mine-road',path:way([633,-158],[429,-158])},
+ {id:'structural-road',path:way([466,-158],[466,94],[483,94])},
+ {id:'furnace-access',path:way([466,45],[448,45]),access:true},
+ {id:'energy-road',path:way([733,-158],[733,28])},
+ {id:'data-access',path:way([842,-170],[876,-170]),access:true},
+ {id:'robotics-road',path:way([842,-290],[1093,-290])},
+ {id:'power-road',path:way([633,-342],[540,-342])},
+ {id:'assembly-access',path:way([721,-367],[721,-408]),access:true},
+ {id:'warehouse-access',path:way([890,-434],[986,-434]),access:true},
+ {id:'recycling-road',path:way([890,-521],[830,-521],[830,-632])},
+ {id:'logistics-road',path:way([890,-521],[890,-609],[936,-609])},
+ {id:'hangar-road',path:way([1110,-521],[1110,-739],[1151,-739])},
+ {id:'maintenance-access',path:way([1110,-579],[1186,-579]),access:true}
 ];
 const roadNetwork=()=>{
  const stroke=(r,color,opacity,width,extra='')=>'<path d="'+r.path+'" fill="none" stroke="'+color+'" stroke-opacity="'+opacity+'" stroke-width="'+width+'" stroke-linejoin="round" stroke-linecap="round" '+extra+'/>';
