@@ -3,6 +3,8 @@ import {BUILDINGS,DEPARTMENTS} from './data.js';
 // A building picture depends only on the saved level, never on a running upgrade.
 // Lots and building sites use local ground units: x runs down-right, y runs down-left, z runs up.
 export const MAP={width:960,height:1100};
+// Single continuous landscape, native 3:2 proportions. The playable coordinates do not change.
+export const TERRAIN={x:-345,y:0,width:1650,height:1100};
 const LOT=.96;
 // A real industrial campus: irregular groups of work sites, not a regular grid.
 // x,y locate the centre of a plot on the photographed ground; size is its visual tier.
@@ -221,23 +223,7 @@ export const CONTACT_EDGES={
  'warehouse-3':[993,766,810,850,900,939,983,990,977,956,939,921,900,879,859,838,818,800],
  'warehouse-4':[992,739,784,824,870,909,954,992,981,954,939,916,897,874,852,826,807,785],
 };
-const terrainExtension='<image id="base-terrain-raster" href="./assets/hub-base.webp" width="'+MAP.width+'" height="'+MAP.height+'" preserveAspectRatio="none"/>'+
- '<pattern id="base-terrain-extension" patternUnits="userSpaceOnUse" width="'+(MAP.width*2)+'" height="'+(MAP.height*2)+'">'+
- '<use href="#base-terrain-raster" xlink:href="#base-terrain-raster"/>'+
- '<use href="#base-terrain-raster" xlink:href="#base-terrain-raster" transform="translate('+(MAP.width*2)+' 0) scale(-1 1)"/>'+
- '<use href="#base-terrain-raster" xlink:href="#base-terrain-raster" transform="translate(0 '+(MAP.height*2)+') scale(1 -1)"/>'+
- '<use href="#base-terrain-raster" xlink:href="#base-terrain-raster" transform="translate('+(MAP.width*2)+' '+(MAP.height*2)+') scale(-1 -1)"/></pattern>'+
- // The fence has opposite slopes above and below the courtyard. Correct the
- // reflected strips along those slopes so the receding sides continue naturally.
- [['left-upper',-.96,0],['left-lower',.96,0],['right-upper',.96,-.96*MAP.width],['right-lower',-.96,.96*MAP.width]].map(([id,k,y])=>'<pattern id="terrain-'+id+'" href="#base-terrain-extension" xlink:href="#base-terrain-extension" patternTransform="matrix(1 '+k+' 0 1 0 '+y+')"/>').join('')+
- '<linearGradient id="terrain-side-blend" x1="0" y1="0" x2="0" y2="1"><stop offset=".37" stop-color="black"/><stop offset=".63" stop-color="white"/></linearGradient>'+
- '<mask id="terrain-lower-mask" maskUnits="userSpaceOnUse" x="-260" y="0" width="1480" height="'+MAP.height+'"><rect x="-260" y="0" width="1480" height="'+MAP.height+'" fill="url(#terrain-side-blend)"/></mask>';
-const terrainSides=()=>{
- const side=(id)=>'<rect data-terrain-side="'+id+'" x="0" y="0" width="0" height="'+MAP.height+'" fill="url(#terrain-'+id+'-upper)"/>'+
- '<rect data-terrain-side="'+id+'" x="0" y="0" width="0" height="'+MAP.height+'" fill="url(#terrain-'+id+'-lower)" mask="url(#terrain-lower-mask)"/>';
- return '<g id="base-terrain-sides" display="none" aria-hidden="true" pointer-events="none">'+side('left')+side('right')+'</g>';
-};
-const DEFS='<defs>'+terrainExtension+['iron','steel','titanium','copper','rust','ore','graphite','glass','warm'].map(c=>'<linearGradient id="m-'+c+'"><stop stop-color="'+shade(c,.95)+'"/><stop offset=".3" stop-color="'+shade(c,1.35)+'"/><stop offset="1" stop-color="'+shade(c,.5)+'"/></linearGradient>').join('')+
+const DEFS='<defs><filter id="terrain-peripheral" x="-15%" y="-15%" width="130%" height="130%"><feGaussianBlur stdDeviation="22"/></filter>'+['iron','steel','titanium','copper','rust','ore','graphite','glass','warm'].map(c=>'<linearGradient id="m-'+c+'"><stop stop-color="'+shade(c,.95)+'"/><stop offset=".3" stop-color="'+shade(c,1.35)+'"/><stop offset="1" stop-color="'+shade(c,.5)+'"/></linearGradient>').join('')+
  [['warm','#ffd08a'],['hot','#ff9a55'],['cyan','#8ff5ee']].map(([id,c])=>'<radialGradient id="g-'+id+'"><stop stop-color="'+c+'" stop-opacity=".95"/><stop offset=".25" stop-color="'+c+'" stop-opacity=".45"/><stop offset="1" stop-color="'+c+'" stop-opacity="0"/></radialGradient>').join('')+
  '<filter id="contact-soft" x="-35%" y="-120%" width="180%" height="340%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="3.8"/></filter><filter id="contact-tight" x="-20%" y="-65%" width="150%" height="230%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="1.25"/></filter></defs>';
 // The base plate of every picture is as wide as its lot; the command centre is larger.
@@ -317,19 +303,31 @@ export const ROADS=[
  {id:'command-loop',path:'M 475 380 L 685 480 L 475 580 L 265 480 Z',major:true},
  {id:'industry-north',path:'M 475 380 L 280 286 L 120 363'},
  {id:'industry-south',path:'M 265 480 L 140 540 L 96 519'},
- {id:'research-north',path:'M 475 380 L 590 325 L 735 255'},
+ {id:'research-north',path:'M 475 380 L 590 325 L 735 255 L 850 310'},
  {id:'research-east',path:'M 685 480 L 825 413 L 884 441'},
  {id:'logistics-avenue',path:'M 475 580 L 350 640 L 480 702 L 590 755 L 713 814',major:true},
  {id:'logistics-front',path:'M 590 755 L 480 808 L 362 865 L 438 901'},
  {id:'industry-front',path:'M 350 640 L 230 698 L 149 659'},
  {id:'research-south',path:'M 685 480 L 834 552 L 867 568'},
+ {id:'mine-access',path:'M 280 286 L 250 272',access:true},
+ {id:'furnace-access',path:'M 280 286 L 445 207',access:true},
+ {id:'assembly-access',path:'M 140 540 L 225 581',access:true},
+ {id:'recycle-access',path:'M 230 698 L 190 717',access:true},
+ {id:'structure-access',path:'M 590 325 L 672 286 L 625 263',access:true},
+ {id:'energy-access',path:'M 825 413 L 773 388 L 790 380',access:true},
+ {id:'data-access',path:'M 710 468 L 750 487',access:true},
+ {id:'logistics-access',path:'M 480 702 L 375 752',access:true},
+ {id:'warehouse-access',path:'M 590 755 L 624 739 L 600 727',access:true},
+ {id:'hangar-access',path:'M 438 901 L 460 912',access:true},
+ {id:'maintenance-access',path:'M 713 814 L 655 842',access:true},
 ];
-const roadPath=({id,path,major})=>{
- const width=major?29:22;
- return '<g data-road="'+id+'"><path d="'+path+'" fill="none" stroke="#2c3231" stroke-opacity=".27" stroke-width="'+(width+8)+'" stroke-linejoin="round" stroke-linecap="round"/>'+ 
- '<path d="'+path+'" fill="none" stroke="#b4aa91" stroke-opacity=".49" stroke-width="'+(width+3)+'" stroke-linejoin="round" stroke-linecap="round"/>'+ 
- '<path d="'+path+'" fill="none" stroke="#515451" stroke-opacity=".72" stroke-width="'+width+'" stroke-linejoin="round" stroke-linecap="round"/>'+ 
- '<path d="'+path+'" fill="none" stroke="'+(major?'#d7bc83':'#c6c2ab')+'" stroke-opacity=".65" stroke-width="1.7" stroke-dasharray="12 10" stroke-linejoin="round"/></g>';
+const roadNetwork=()=>{
+ const stroke=(r,color,opacity,width,extra='')=>'<path d="'+r.path+'" fill="none" stroke="'+color+'" stroke-opacity="'+opacity+'" stroke-width="'+width+'" stroke-linejoin="round" stroke-linecap="round" '+extra+'/>';
+ const width=r=>r.access?13:r.major?29:22;
+ // Every road layer is painted together so intersecting lanes form continuous junctions.
+ return ROADS.map(r=>stroke(r,'#34332b',.5,width(r)+5)).join('')+
+ ROADS.map(r=>stroke(r,'#57554b',.88,width(r),'data-road="'+r.id+'"')).join('')+
+ ROADS.filter(r=>!r.access).map(r=>stroke(r,r.major?'#e1c18b':'#bcb8a1',.58,1.5,'stroke-dasharray="11 10"')).join('');
 };
 // Discreet services (pallets, barriers, cable boxes), sized to the same ground plane.
 function service(x,y,type='crate'){
@@ -351,7 +349,9 @@ function foundation(id,w,built=false){
 }
 function terrain(){
  const pad='<g transform="translate(760 174) scale(.77)">'+ellipse(50,50,0,40,'#333b3a',' fill-opacity=".73" stroke="#c2a676" stroke-width="2"')+ellipse(50,50,0,31,'none',' stroke="#d5d8ce" stroke-width="1.4" stroke-dasharray="7 5"')+line([[38,36],[38,64]],'titanium',3)+line([[62,36],[62,64]],'titanium',3)+line([[38,50],[62,50]],'titanium',3)+[[50,10],[90,50],[50,90],[10,50]].map(([x,y])=>lamp(x,y,1,7)).join('')+'</g>';
- return '<rect id="base-terrain-fill" x="0" y="0" width="'+MAP.width+'" height="'+MAP.height+'" fill="url(#base-terrain-extension)" pointer-events="none"/>'+terrainSides()+'<image href="./assets/hub-base.webp" width="'+MAP.width+'" height="'+MAP.height+'" preserveAspectRatio="none"/><g class="base-roads" pointer-events="none" aria-hidden="true">'+ROADS.map(roadPath).join('')+'</g>'+pad+
+ return '<rect id="base-terrain-fill" x="0" y="0" width="'+MAP.width+'" height="'+MAP.height+'" fill="#514a3c" pointer-events="none"/>'+
+ '<image id="base-terrain-backdrop" display="none" href="./assets/hub-base.webp" preserveAspectRatio="xMidYMid slice" filter="url(#terrain-peripheral)" pointer-events="none"/>'+
+ '<image id="base-terrain-image" href="./assets/hub-base.webp" x="'+TERRAIN.x+'" y="'+TERRAIN.y+'" width="'+TERRAIN.width+'" height="'+TERRAIN.height+'" preserveAspectRatio="xMidYMid meet" pointer-events="none"/><g class="base-roads" pointer-events="none" aria-hidden="true">'+roadNetwork()+'</g>' +pad+
  '<g class="base-details" aria-hidden="true">'+[[114,394,'barrier'],[359,270,'crate'],[123,649,'crate'],[325,685,'barrier'],[852,420,'cable'],[713,396,'cable'],[558,647,'barrier'],[706,762,'crate'],[366,890,'barrier'],[578,932,'crate']].map(([x,y,kind])=>service(x,y,kind)).join('')+'</g>';
 }
 const outline=(w,fill,stroke,dash,opacity=1)=>poly([[0,0],[w,0],[w,w],[0,w]],fill,' fill-opacity="'+opacity+'" stroke="'+stroke+'" stroke-width="1.6"'+(dash?' stroke-dasharray="6 5"':''));

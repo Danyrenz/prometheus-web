@@ -129,6 +129,7 @@ export const storageUsed=s=>sum(Object.values(s.stock))+storedParts(s);
 export const reservedOutput=s=>sum(s.jobs.filter(active).map(j=>j.spec.outputWeight||0));
 export const freeStorage=s=>Math.max(0,storageLimit(s)-storageUsed(s)-reservedOutput(s));
 
+// Informational only: mining stops by itself when the storage is full (GDD v0.123.0).
 export function storageAlert(s){
  const rate=sum(Object.values(miningRates(s))),limit=storageLimit(s),free=freeStorage(s);
  if(!rate||free>limit*.1)return null;
@@ -225,18 +226,56 @@ function constructionGate(s,id,level){
  }
  return '';
 }
+// A preview exposes real planned costs even while a prerequisite is missing.
+ // The existing describeBuild contract still refuses gated construction.
+export function previewBuild(s,id){
+ const b=BUILDINGS[id];if(!b)return {locked:'Struttura sconosciuta.',requirements:[]};
+ const level=(s.buildings[id]||0)+1,locked=constructionGate(s,id,level);
+ const need=b.levels[level-1],u=id==='command'?HUB_UPGRADES[level]:null;
+ if(!need||id==='command'&&!u)return {level,locked,requirements:[]};
+ const requirements=id==='command'?[{label:RESEARCH[u.research].name,met:researchDone(s,u.research)}]:[
+  {label:'HUB '+need,met:hub(s)>=need},...(b.unlock?[{label:RESEARCH[b.unlock].name,met:researchDone(s,b.unlock)}]:[])];
+ const [credits,steel,copper]=id==='command'?[u.credits,u.steel/1000,u.copper/1000]:BUILD_OVERRIDES[id+':'+level]||b.base.map(x=>x*(level===1?1:1.5));
+ return {level,locked,requirements,cost:costs(roundUp(credits),materialCosts(steel,copper)),duration:Math.round((u?u.seconds:level===1?30:60)*1000*constructionFactor(s)),outputWeight:0};
+}
 export function describeBuild(s,id){
- const b=BUILDINGS[id];if(!b)return {locked:'Struttura sconosciuta.'};
- const level=(s.buildings[id]||0)+1;
- const locked=constructionGate(s,id,level);
- if(locked)return {level,locked};
- if(id==='command'){
-  const u=HUB_UPGRADES[level];
-  return {level,cost:costs(u.credits,{steel:u.steel,copper:u.copper}),duration:Math.round(u.seconds*1000*constructionFactor(s)),outputWeight:0};
+ const {requirements,...spec}=previewBuild(s,id);
+ if(spec.locked)return {...(spec.level?{level:spec.level}:{}),locked:spec.locked};
+ const {locked,...ready}=spec;return ready;
+}
+// A read-only view of the same queue gate used when a real job starts.
+export function buildReadiness(s,id){
+ return blockInfo(s,{kind:'build',id}).reason;
+}
+// Real building performance at a completed level, without mutating the save.
+export function buildingMetrics(s,id,level=s.buildings[id]||0){
+ if(!BUILDINGS[id])return [];
+ const q={...s,buildings:{...s.buildings,[id]:level},departments:{...s.departments}};
+ if(id==='mine'&&level&&!s.buildings.mine)for(const d of Object.keys(q.departments))if(d!=='strategic')q.departments[d]=1;
+ if(id==='mine'&&!level)for(const d of Object.keys(q.departments))q.departments[d]=0;
+ const row=(label,value,unit='')=>({label,value,unit});
+ const ms=(label,time)=>row(label,time/1000,'s');
+ const rows=[];
+ if(id==='command')rows.push(row('Livello tecnologico',effectiveHub(level)),ms('Ricerca infrastrutturale gen. I',describeResearch(q,'INF-001').duration));
+ if(id==='power')rows.push(row('Potenza generata',power(q).capacity,'kW'));
+ if(id==='warehouse')rows.push(row('Capacità deposito',storageLimit(q)/1000,'kg'));
+ if(id==='hangar')rows.push(row('Posti armatura',hangarLimit(q)));
+ if(id==='dataCenter')rows.push(row('Ricerche simultanee',slots(q,'research')));
+ if(id==='assembly')rows.push(row('Slot di fabbricazione',slots(q,'part')),ms('Telaio rudimentale',level?describePart(q,'frame').duration:0));
+ if(id==='furnace')rows.push(row('Slot di lavorazione',slots(q,'process')),ms('Raffinazione ferro · 10 kg',level?describeRecipe(q,'iron',10000).duration:0));
+ if(id==='mine'){
+  rows.push(row('Reparti attivi',Object.values(q.departments).filter(Boolean).length),row('Estrazione configurata',sum(Object.values(miningRates(q))),'kg/h'));
  }
- const override=BUILD_OVERRIDES[id+':'+level],factor=level===1?1:1.5;
- const [credits,steel,copper]=override||b.base.map(x=>x*factor);
- return {level,cost:costs(roundUp(credits),materialCosts(steel,copper)),duration:Math.round((level===1?30:60)*1000*constructionFactor(s)),outputWeight:0};
+ if(id==='maintenance')rows.push(row('Slot di riparazione dedicati',level*2));
+ if(id==='logistics')rows.push(row('Spedizioni simultanee',M.expeditionSlots(q)));
+ if(id==='recycling')rows.push(row('Materiali recuperati',recycleShare(q),'%'));
+ const research={structural:'STR-001',energyLab:'ENE-001',robotics:'MEC-001'}[id];
+ if(research)rows.push(row('Livello laboratorio',level),ms('Ricerca gen. I',level?describeResearch(q,research).duration:0));
+ if(id!=='power'){
+  const without={...q.buildings,[id]:0},dep=id==='mine'?Object.fromEntries(Object.keys(q.departments).map(d=>[d,0])):q.departments;
+  rows.push(row('Consumo elettrico',Math.round((power(q).used-powerFor(q,without,dep).used)*100)/100,'kW'));
+ }
+ return rows;
 }
 export function describeDepartment(s,id){
  const level=(s.departments[id]||0)+1;
@@ -277,6 +316,7 @@ export function describePart(s,id){
  const locked=p.unlock?(researchDone(s,p.unlock)?'':'Richiede '+RESEARCH[p.unlock].name+'.'):ownsModel(s,id)?'Componente già prodotto.':'';
  return {locked,cost:costs(p.credits,p.materials),duration:Math.round(p.seconds*1000*timeFactor(s.buildings.assembly,1)),outputWeight:p.weight};
 }
+// GDD decision 28/40. Rudimentary pieces can be repaired on the assembly line until the workshop exists.
 export function describeRepair(s,id){
  const item=A.itemOf(s,Number(id));if(!item)return {locked:'Componente sconosciuto.'};
  const p=COMPONENTS[item.model],missing=1-item.hp/p.pi,level=s.buildings.maintenance;
@@ -517,6 +557,7 @@ export function renameArmour(s,uid,name){
  if(!armour||!clean)return fail('Nome non valido.');
  armour.name=clean;return ok('Nome aggiornato.');
 }
+// GDD v0.127.0: 60% of the theoretical value, scaled by integrity.
 export function itemPrice(item){
  const p=COMPONENTS[item.model],materials=sum(Object.entries(p.materials).map(([id,n])=>theoreticalPrice(id)*n/1000));
  return roundDown(.6*(materials+p.repairCredits)*item.hp/p.pi);
@@ -530,6 +571,7 @@ export function sellItem(s,uid){
  s.items=s.items.filter(i=>i!==item);s.credits+=price;settle(s);
  return ok('Vendita completata: '+price+' crediti.');
 }
+// GDD v0.19.0-0.20.0: 30% of the materials at level 1, +5 points per level. Credits are never returned.
 export const recycleShare=s=>s.buildings.recycling?25+5*s.buildings.recycling:0;
 export function recycleQuote(s,uids){
  const share=recycleShare(s),ids=[...new Set(uids)],items=ids.map(uid=>A.itemOf(s,uid)),materials={};

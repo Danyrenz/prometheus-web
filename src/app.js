@@ -134,18 +134,60 @@ function goalDetails(g){
  }
  return spec.locked?'':costLine(spec);
 }
+const buildingJob=id=>state.jobs.find(j=>j.kind==='build'&&j.id===id);
+function buildingStatus(id){
+ const level=state.buildings[id]||0,job=buildingJob(id),spec=E.previewBuild(state,id);
+ return job?job.status==='running'?(level?'In potenziamento':'In costruzione'):'In coda':level?'Operativa':spec.locked?'Da sbloccare':'Disponibile';
+}
 function buildingCard(id,b){
- const level=state.buildings[id],spec=E.describeBuild(state,id);
- const job=state.jobs.find(j=>j.kind==='build'&&j.id===id);
- let status=job?(job.status==='running'?'In costruzione':'In coda'):level?'Operativa':spec.locked?'Da sbloccare':'Disponibile';
- if(job&&level)status=job.status==='running'?'In potenziamento':'In coda';
- const stateClass=job?'in-work':level?'online':spec.locked?'offline':'ready';
- return '<article class="build-card '+stateClass+(!level&&spec.locked?' locked':'')+'"><div class="building-heading"><span class="building-signal" aria-hidden="true"></span><div class="card-top"><div><p class="building-status">'+esc(status)+'</p><h3>'+esc(b.name)+'</h3></div>'+badge(level?'LIV. '+level:'Non costruita',level?'good':'')+'</div></div><p>'+esc(b.desc)+'</p>'+
- (job&&job.status==='running'?'<div class="structure-job" data-structure-job="'+job.uid+'"><div class="goal-job-row"><span>Tempo rimanente</span><strong data-goal-time>'+duration(job.endsAt-state.now)+'</strong></div><div data-goal-meter>'+meter((state.now-job.startedAt)/(job.endsAt-job.startedAt)*100)+'</div></div>':spec.locked?'<p class="tiny muted">'+esc(spec.locked)+'</p>':costLine(spec))+
- (job?'':'<div class="card-foot">'+buttonFor('build',id,spec,level?'Potenzia':'Costruisci')+'</div>')+'</article>';
+ const level=state.buildings[id]||0,job=buildingJob(id),spec=E.previewBuild(state,id),stage=B.stageOf(id,level,state.departments);
+ const status=buildingStatus(id),cls=job?'in-work':level?'online':spec.locked?'offline':'ready';
+ return '<button type="button" class="structure-row '+cls+'" data-action="lot" data-id="'+id+'">'+
+ '<div class="structure-thumb">'+B.picture(id,stage||1,!level,level)+'</div><div class="structure-copy"><strong>'+esc(b.name)+'</strong><span class="structure-status"><i></i>'+esc(status)+'</span><small>'+esc(job?job.status==='running'?'Livello '+job.spec.level+' in corso':E.jobBlock(state,job):spec.locked||'Prossimo livello '+spec.level)+'</small></div><div class="structure-tail"><b>'+ (level?'Liv. '+level:'—')+'</b><span aria-hidden="true">›</span></div></button>';
+}
+const buildingValue=(value,unit='')=>fmt(value,3)+(unit?' '+unit:'');
+function buildingMetrics(id,level,preview){
+ const current=E.buildingMetrics(state,id,level),next=preview.cost?E.buildingMetrics(state,id,preview.level):[];
+ return '<section class="building-metrics"><h3>Prestazioni</h3><div class="metric-table"><div class="metric-header"><span>Funzione</span><span>'+ (level?'Liv. '+level:'Attuale')+'</span>'+(next.length?'<span>Liv. '+preview.level+'</span>':'')+'</div>'+
+ current.map((r,i)=>{
+  const n=next[i],changed=n&&n.value!==r.value;
+  return '<div class="metric-row'+(next.length?'':' no-next')+'"><span>'+esc(r.label)+'</span><strong>'+esc(!level?'—':buildingValue(r.value,r.unit))+'</strong>'+(n?'<strong class="'+(changed?'metric-change':'')+'">'+esc(buildingValue(n.value,n.unit))+'</strong>':'')+'</div>';
+ }).join('')+'</div></section>';
+}
+const ownedBuildCost=key=>key==='credits'?state.credits:key==='data'?state.data:stock(key);
+const buildCostValue=(key,n)=>key==='credits'?fmt(n)+' cr':key==='data'?fmt(n)+' dati':kg(n);
+function buildingCosts(spec,paid=false){
+ if(!spec.cost)return '';
+ const c=spec.cost,rows=[['credits',c.credits],['data',c.data],...Object.entries(c.materials||{})].filter(([,n])=>n>0);
+ return '<section class="building-costs"><div class="building-section-head"><h3>'+ (paid?'Costo già pagato':'Costo richiesto')+ '</h3></div><div class="cost-grid">'+rows.map(([key,n])=>{
+  const own=ownedBuildCost(key),name=key==='credits'?'Crediti':key==='data'?'Dati scientifici':MATERIALS[key].name;
+  return '<div class="build-cost '+(paid?'paid':own<n?'missing':'sufficient')+'"><span>'+esc(name)+'</span><strong>'+esc(buildCostValue(key,n))+'</strong>'+(!paid?'<small data-build-owned="'+key+'" data-required="'+n+'">'+'Scorta: '+esc(buildCostValue(key,own))+'</small>':'')+'</div>';
+ }).join('')+'</div></section>';
+}
+function buildingRequirements(spec){
+ return spec.requirements.length?'<section class="building-requirements"><h3>Requisiti</h3>'+spec.requirements.map(r=>'<div class="requirement '+(r.met?'met':'unmet')+'"><span aria-hidden="true">'+(r.met?'✓':'○')+'</span>'+esc(r.label)+'<small>'+(r.met?'Completato':'Da completare')+'</small></div>').join('')+'</section>':'';
+}
+function buildingDetail(id){
+ const b=BUILDINGS[id],level=state.buildings[id]||0,preview=E.previewBuild(state,id),job=buildingJob(id),running=job?.status==='running',stage=B.stageOf(id,level,state.departments);
+ const link=level&&LOT_LINKS[id],status=buildingStatus(id),target=job?.spec.level||preview.level;
+ const cap=id==='mine'?'Potenziamento per reparti':id==='command'?'Limite attuale: HUB '+MAX_HUB:'Limite attuale: livello '+b.levels.length;
+ const hero='<div class="facility-hero '+(!level?'unbuilt':'')+'"><div class="facility-art">'+B.picture(id,stage||1,!level,level)+'</div><div class="facility-context"><span class="facility-status '+(job?'working':level?'online':preview.locked?'offline':'ready')+'"><i></i>'+esc(status)+'</span><div class="facility-level">'+(level?'Livello '+level:'Non costruito')+'</div><span class="facility-cap">'+esc(cap)+'</span><p>'+esc(b.desc)+'</p>'+(link?iconButton(link[0],link[1],'facility-link',link[2]):'')+'</div></div>';
+ const work=job?'<section class="facility-work '+(running?'running':'queued')+'"><div class="building-section-head"><h3>'+esc(status)+' · Livello '+target+'</h3><strong>'+ (running?'':duration(preview.duration||job.spec.duration))+'</strong></div>'+
+ (running?'<div class="structure-job" data-structure-job="'+job.uid+'"><div class="goal-job-row"><span>Tempo rimanente</span><strong data-goal-time>'+duration(job.endsAt-state.now)+'</strong></div><div data-goal-meter>'+meter((state.now-job.startedAt)/(job.endsAt-job.startedAt)*100)+'</div></div>':'<p class="tiny warn" data-goal-wait="'+job.uid+'">In coda · '+esc(E.jobBlock(state,job))+'</p>')+'</section>':
+ preview.cost?'<div class="facility-next"><span>'+ (level?'Prossimo potenziamento':'Costruzione')+'</span><strong>Livello '+target+'</strong><span class="facility-time">◷ '+duration(preview.duration)+'</span></div>':'<div class="facility-limit">'+(id==='mine'?'Il complesso cresce potenziando i singoli reparti.':'Livelli successivi non ancora implementati in questa build.')+'</div>';
+ let footer='';
+ if(running)footer='<div class="facility-footnote">'+(level?'Il livello attuale resta operativo fino al completamento.':'La struttura diverrà operativa al completamento.')+'</div>';
+ else if(job)footer=iconButton('cancel','Rimuovi dalla coda','facility-cancel','data-uid="'+job.uid+'"');
+ else if(preview.cost){
+  const reason=E.buildReadiness(state,id),label=level?'Potenzia':'Costruisci',ready=reason==='Pronto';
+  footer='<div class="facility-footnote" data-build-readiness="'+id+'">'+esc(preview.locked?preview.locked:ready?'Pronto per '+(level?'il potenziamento':'la costruzione'):reason)+'</div>'+
+  (preview.locked?'<button type="button" disabled class="facility-action">Requisiti mancanti</button>':iconButton('enqueue',ready?label+' · Liv. '+target:'Accoda '+(level?'potenziamento':'costruzione'),'facility-action '+(ready?'primary':''),actionAttrs('build',id)+' data-build-action="'+id+'"'));
+ }
+ const evolution=id==='command'?hubEvolution(level):'';
+ return {content:hero+work+buildingCosts(running?job.spec:preview,running)+buildingMetrics(id,level,preview)+buildingRequirements(preview)+evolution,footer};
 }
 // Where each building is used, reachable from its card on the map.
-const LOT_LINKS={mine:['production-link','Apri Miniera','data-tab="mine"'],furnace:['production-link','Apri Raffinazione','data-tab="refine"'],warehouse:['nav','Apri Magazzino','data-page="warehouse"'],hangar:['nav','Apri Hangar','data-page="hangar"'],assembly:['nav','Apri Hangar','data-page="hangar"'],maintenance:['nav','Apri Hangar','data-page="hangar"'],logistics:['expeditions-link','Apri spedizioni',''],recycling:['nav','Ricicla componenti','data-page="hangar"'],dataCenter:['nav','Apri Ricerca','data-page="research"']};
+const LOT_LINKS={mine:['production-link','Apri Miniera','data-tab="mine"'],furnace:['production-link','Apri Raffinazione','data-tab="refine"'],warehouse:['nav','Apri Magazzino','data-page="warehouse"'],hangar:['nav','Apri Hangar','data-page="hangar"'],assembly:['nav','Apri Hangar','data-page="hangar"'],maintenance:['nav','Apri Hangar','data-page="hangar"'],logistics:['expeditions-link','Apri spedizioni',''],recycling:['nav','Ricicla componenti','data-page="hangar"'],dataCenter:['nav','Apri Ricerca','data-page="research"'],structural:['nav','Apri Ricerca','data-page="research"'],energyLab:['nav','Apri Ricerca','data-page="research"'],robotics:['nav','Apri Ricerca','data-page="research"']};
 function baseLots(){
  return Object.fromEntries(Object.entries(BUILDINGS).map(([id,b])=>{
   const level=state.buildings[id]||0,job=state.jobs.find(j=>j.kind==='build'&&j.id===id),running=job?.status==='running';
@@ -169,19 +211,19 @@ function hubEvolution(level){
 function hubSheet(built){
  let html='';
  if(sheet==='lot'){
-  const link=state.buildings[lotId]&&LOT_LINKS[lotId],stage=B.stageOf(lotId,state.buildings[lotId]||0,state.departments);
-  html=sheetHead(BUILDINGS[lotId].name)+'<div class="lot-sheet">'+B.picture(lotId,stage||1,!stage,state.buildings[lotId]||0)+buildingCard(lotId,BUILDINGS[lotId])+'</div>'+(link?'<div class="form-actions">'+iconButton(link[0],link[1],'',link[2])+'</div>':'')+(lotId==='command'?hubEvolution(state.buildings.command):'');
+  const detail=buildingDetail(lotId);
+  html=sheetHead(BUILDINGS[lotId].name)+'<div class="facility-scroll" data-building-id="'+lotId+'">'+detail.content+'</div>'+(detail.footer?'<div class="facility-footer">'+detail.footer+'</div>':'');
  }else if(sheet==='list'){
   const accessible=[],future=[];
   for(const [id,b] of Object.entries(BUILDINGS)){const card=buildingCard(id,b);if(state.buildings[id]||!E.describeBuild(state,id).locked)accessible.push(card);else future.push(card);}
-  html=sheetHead('Strutture','<span class="meta">'+built+' operative</span>')+'<div class="cards">'+accessible.join('')+'</div>'+(future.length?'<details id="future-structures"><summary>Strutture da sbloccare ('+future.length+')</summary><div class="cards">'+future.join('')+'</div></details>':'');
+  html=sheetHead('Strutture','<span class="meta">'+built+' operative</span>')+'<div class="structure-list">'+accessible.join('')+'</div>'+(future.length?'<details id="future-structures"><summary>Strutture da sbloccare ('+future.length+')</summary><div class="structure-list">'+future.join('')+'</div></details>':'');
  }else{
   const parts=Object.keys(PROTOTYPE).filter(id=>E.ownsModel(state,id)).length,wins=Object.values(state.missionsDone).reduce((a,b)=>a+b,0);
   html=sheetHead('Dotazione e premi')+'<div class="reward-row"><span>'+(state.armours.length?'Armature: '+state.armours.length:'Prototipo 01 · '+parts+'/11 componenti')+'</span>'+iconButton('nav','Hangar','small','data-page="hangar"')+'</div>'+
   '<div class="reward-row"><span>'+(state.mission?.status==='active'?'Missione in corso':'Missioni completate: '+wins)+'</span>'+iconButton('nav','Missioni','small','data-page="missions"')+'</div>'+
   Object.entries(REWARDS).map(([id,r])=>'<div class="reward-row"><span>'+esc(r.name)+'</span>'+badge(state.rewards[id]?'Ricevuto':'+'+fmt(r.credits)+' cr · +'+r.data+' dati',state.rewards[id]?'good':'')+'</div>').join('');
  }
- return '<section id="hub-sheet" class="hub-sheet structures-panel" role="dialog" aria-label="'+(sheet==='lot'?'Struttura selezionata':sheet==='list'?'Strutture':'Dotazione e premi')+'">'+html+'</section>';
+ return '<section id="hub-sheet" class="hub-sheet structures-panel'+(sheet==='lot'?' facility-sheet':'')+(sheet==='list'?' structure-list-sheet':'')+'" role="dialog" aria-label="'+(sheet==='lot'?'Struttura selezionata':sheet==='list'?'Strutture':'Dotazione e premi')+'">'+html+'</section>';
 }
 // Work in progress, always visible over the base.
 function hudJobs(){
@@ -222,14 +264,11 @@ function applyMap(){
  if(fill){
   for(const [key,value] of ['x','y','width','height'].map((key,i)=>[key,bounds[i]]))fill.setAttribute(key,String(value));
  }
- const sides=svg.querySelector('#base-terrain-sides'),sideWidth=Math.max(0,-bounds[0]);
- if(sides){
-  const narrow=sideWidth>.01&&sideWidth<=250;
-  sides.setAttribute('display',narrow?'inline':'none');
-  if(narrow)for(const edge of sides.querySelectorAll('[data-terrain-side]')){
-   edge.setAttribute('x',String(edge.getAttribute('data-terrain-side')==='left'?-sideWidth:B.MAP.width));
-   edge.setAttribute('width',String(sideWidth));
-  }
+ const backdrop=svg.querySelector('#base-terrain-backdrop'),t=B.TERRAIN;
+ if(backdrop){
+  const outside=bounds[0]<t.x||bounds[1]<t.y||bounds[0]+bounds[2]>t.x+t.width||bounds[1]+bounds[3]>t.y+t.height;
+  backdrop.setAttribute('display',outside?'inline':'none');
+  if(outside)for(const [key,value] of ['x','y','width','height'].map((key,i)=>[key,bounds[i]]))backdrop.setAttribute(key,String(value));
  }
  el.scrollLeft=Math.max(0,Math.min(cam.width-cam.viewWidth,mapView.x*cam.mapWidth+cam.offsetX-cam.viewWidth/2));
  el.scrollTop=Math.max(0,Math.min(cam.height-cam.viewHeight,mapView.y*cam.mapHeight+cam.offsetY-cam.viewHeight/2));
@@ -252,6 +291,21 @@ function closeSheet(){sheet='';lotId='';render(true);}
 function refreshExpeditions(){
  for(const el of document.querySelectorAll('[data-expedition]')){const x=state.expeditions.find(x=>x.uid===Number(el.dataset.expedition));if(!x)continue;
   el.querySelector('[data-goal-time]').textContent=duration(x.endsAt-state.now);el.querySelector('.progress').firstElementChild.style.width=(state.now-x.startedAt)/(x.endsAt-x.startedAt)*100+'%';}
+}
+function refreshBuildingSheet(){
+ if(sheet!=='lot')return;
+ for(const el of document.querySelectorAll('[data-build-owned]')){
+  const key=el.dataset.buildOwned,needed=Number(el.dataset.required),own=ownedBuildCost(key),card=el.parentElement;
+  el.textContent='Scorta: '+buildCostValue(key,own);
+  card.classList.toggle('missing',own<needed);card.classList.toggle('sufficient',own>=needed);
+ }
+ const btn=document.querySelector('[data-build-action]'),note=document.querySelector('[data-build-readiness]');
+ if(btn&&note){
+  const id=btn.dataset.buildAction,level=state.buildings[id]||0,reason=E.buildReadiness(state,id),ready=reason==='Pronto';
+  note.textContent=ready?'Pronto per '+(level?'il potenziamento':'la costruzione'):reason;
+  btn.textContent=ready?(level?'Potenzia':'Costruisci')+' · Liv. '+(level+1):'Accoda '+(level?'potenziamento':'costruzione');
+  btn.classList.toggle('primary',ready);
+ }
 }
 function refreshHubTimers(){
  for(const el of document.querySelectorAll('[data-hud]')){const x=(el.dataset.hud==='job'?state.jobs:state.expeditions).find(x=>x.uid===Number(el.dataset.uid));if(x)el.textContent=duration(x.endsAt-state.now);}
@@ -610,17 +664,19 @@ function render(force=false){
  const sig=signature(),editing=document.activeElement?.matches('#view input, #view select');
  if(force||sig!==lastSignature&&!editing){
   readMap();
+  const facility=document.querySelector('.facility-scroll'),facilityTop=facility?.dataset.buildingId===lotId?facility.scrollTop:0;
   const futureOpen=!!$('future-structures')?.open,partsOpen=!!$('armour-parts')?.open,focus=document.activeElement?.closest?.('#view [data-action]')?.dataset;
   renderNav();
   $('view').innerHTML=({hub:renderHub,research:renderResearch,production:renderProduction,hangar:renderHangar,missions:renderMissions,warehouse:renderWarehouse}[page]||renderHub)();
   if(futureOpen&&$('future-structures'))$('future-structures').open=true;
   applyMap();
+  const newFacility=document.querySelector('.facility-scroll');if(newFacility)newFacility.scrollTop=facilityTop;
   if(partsOpen&&$('armour-parts'))$('armour-parts').open=true;
   // Keyboard players keep their place on the map and on the action buttons.
   if(focus?.action)Array.from($('view').querySelectorAll?.('[data-action="'+focus.action+'"]')||[]).find(b=>b.dataset.id===focus.id&&b.dataset.zone===focus.zone&&b.dataset.cell===focus.cell)?.focus({preventScroll:true});
   lastSignature=sig;
  }
- if(page==='hub')refreshHubTimers();
+ if(page==='hub'){refreshHubTimers();refreshBuildingSheet();}
  if(page==='missions')refreshExpeditions();
  if(page==='warehouse'){
   const c=$('warehouse-capacity'),d=$('storage-detail');
